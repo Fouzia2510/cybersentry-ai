@@ -233,7 +233,7 @@ export default function Home() {
         recordValue: result.recordValue,
         expiresAt: result.expiresAt,
       });
-      setDomainActionMessage("Add this TXT record to your domain's DNS, then select Verify ownership.");
+      setDomainActionMessage(result.domain?.endsWith(".duckdns.org") ? "DuckDNS published the TXT challenge automatically. Select Verify ownership after DNS propagation." : "Add this TXT record to your domain's DNS, then select Verify ownership.");
       await refreshDomains();
     } catch {
       setDomainActionMessage("Could not reach the domain service. Please try again.");
