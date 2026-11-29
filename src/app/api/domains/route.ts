@@ -11,7 +11,7 @@ import {
 const CHALLENGE_TTL_SECONDS = 30 * 60;
 
 async function publishDuckDnsTxt(hostname: string, recordValue: string, token: string) {
-  const subdomain = hostname.replace(/\\.duckdns\\.org$/i, "");
+  const subdomain = hostname.replace(/\.duckdns\.org$/i, "");
   const url = new URL("https://www.duckdns.org/update");
   url.searchParams.set("domains", subdomain);
   url.searchParams.set("token", token);
