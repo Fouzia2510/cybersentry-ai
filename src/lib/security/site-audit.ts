@@ -21,7 +21,7 @@ type SiteResponse = {
   certificateValidTo: string | null;
 };
 
-function isPublicIpv4(address: string) {
+export function isPublicIpv4(address: string) {
   const parts = address.split(".").map(Number);
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
   const [a, b, c] = parts;
