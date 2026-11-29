@@ -11,6 +11,16 @@ type SupabaseSession = {
   expires_in?: number;
 };
 
+async function fetchWithTimeout(input: string | URL, init: RequestInit = {}, timeoutMs = 10_000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal, cache: "no-store" });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export function getSupabaseConfig() {
   const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -98,7 +108,7 @@ export async function getAccessToken() {
   const { url, key } = getSupabaseConfig();
   let response: Response;
   try {
-    response = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+    response = await fetchWithTimeout(`${url}/auth/v1/token?grant_type=refresh_token`, {
       method: "POST",
       headers: { apikey: key, "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken }),
@@ -152,7 +162,7 @@ function clearSessionCookiesOnStore(store: Awaited<ReturnType<typeof cookies>>) 
 
 export async function getAuthenticatedUser(accessToken: string) {
   const { url, key } = getSupabaseConfig();
-  const response = await fetch(`${url}/auth/v1/user`, {
+  const response = await fetchWithTimeout(`${url}/auth/v1/user`, {
     headers: { apikey: key, Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
@@ -166,7 +176,7 @@ export async function supabaseUserRequest(
   init: RequestInit = {},
 ) {
   const { url, key } = getSupabaseConfig();
-  return fetch(`${url}/rest/v1/${path}`, {
+  return fetchWithTimeout(`${url}/rest/v1/${path}`, {
     ...init,
     headers: {
       apikey: key,
