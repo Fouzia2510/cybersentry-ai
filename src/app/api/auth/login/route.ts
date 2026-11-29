@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";\nimport { fetchWithTimeout } from "@/lib/supabase-rest";
+import { NextResponse } from "next/server";
+import { fetchWithTimeout } from "@/lib/supabase-rest";
 import {
   getSupabaseConfig,
   isSameOriginRequest,
