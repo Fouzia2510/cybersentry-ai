@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";\nimport { fetchWithTimeout } from "@/lib/supabase-rest";
 import {
   clearSessionCookies,
   getAccessToken,
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const accessToken = await getAccessToken();
     if (accessToken) {
       const { url, key } = getSupabaseConfig();
-      const response = await fetch(`${url}/auth/v1/logout?scope=global`, {
+      const response = await fetchWithTimeout(`${url}/auth/v1/logout?scope=global`, {
         method: "POST",
         headers: {
           apikey: key,
