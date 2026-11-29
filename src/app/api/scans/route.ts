@@ -12,7 +12,8 @@ import {
 type DomainRecord = { id: string; verification_status: string };
 
 export async function POST(request: Request) {
-  const throttle = rateLimit(request, "scans", 3, 600000);
+  const throttle = await rateLimit(request, "scans", 3, 600000);
+  if (throttle.backend === "unavailable") return NextResponse.json({ error: "Rate-limit protection is temporarily unavailable. Please retry shortly." }, { status: 503, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!throttle.allowed) return NextResponse.json({ error: "Too many requests. Please wait and retry." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });

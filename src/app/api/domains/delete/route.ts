@@ -9,7 +9,8 @@ import {
 } from "@/lib/supabase-rest";
 
 export async function DELETE(request: Request) {
-  const throttle = rateLimit(request, "domains-delete", 5, 600000);
+  const throttle = await rateLimit(request, "domains-delete", 5, 600000);
+  if (throttle.backend === "unavailable") return NextResponse.json({ error: "Rate-limit protection is temporarily unavailable. Please retry shortly." }, { status: 503, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!throttle.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait and retry." },
