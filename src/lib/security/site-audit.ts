@@ -32,7 +32,8 @@ function isPublicIpv4(address: string) {
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 0 && c === 0) ||
     (a === 192 && b === 0 && c === 2) ||
-    (a === 192 && b === 88 && c === 99) ||\n    (a === 192 && b === 175 && c === 48) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 192 && b === 175 && c === 48) ||
     (a === 192 && b === 168) ||
     (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
     (a === 203 && b === 0 && c === 113)
@@ -133,7 +134,8 @@ export async function auditVerifiedWebsite(hostname: string) {
     address = await resolvePinnedAddress(hostname);
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
-    if (code === "ENOTFOUND" || code === "EAI_AGAIN") throw new Error("DNS lookup failed or is temporarily unavailable. Confirm the domain DNS records and try again.");\n    if (error instanceof Error && error.message.includes("DNS lookup timed out")) throw error;
+    if (code === "ENOTFOUND" || code === "EAI_AGAIN") throw new Error("DNS lookup failed or is temporarily unavailable. Confirm the domain DNS records and try again.");
+    if (error instanceof Error && error.message.includes("DNS lookup timed out")) throw error;
     throw error;
   }
   // Inspect the same response path browsers use. Some hosting platforms
