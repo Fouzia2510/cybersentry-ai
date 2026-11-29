@@ -59,10 +59,11 @@ Open http://localhost:3000 in your browser.
 
 ## Security checks and rate limiting
 
-- Run the automated domain-input validation tests with `npm test`.
-- API rate limiting currently provides best-effort protection per runtime instance.
-- Strict rate-limit enforcement across serverless instances requires a shared atomic store; this is not yet configured.
-- Automated input-validation tests do not replace a full security audit or end-to-end penetration test.
+- Run automated checks with `npm test`.
+- Configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the deployment environment to enable atomic, shared rate limits across serverless instances.
+- When shared Redis is configured but unavailable, protected API routes fail closed with HTTP 503 instead of silently falling back to weaker per-instance limits.
+- Without those variables, the app uses a clearly documented best-effort in-memory fallback; this is not distributed enforcement.
+- Automated tests do not replace a full security audit or end-to-end penetration test.
 
 ## Project Status
 
