@@ -21,7 +21,28 @@ type SiteResponse = {
   certificateValidTo: string | null;
 };
 
-function isPublicIpv4(address: string) {
+
+export function normalizeDnsLookupError(error: unknown): Error {
+  const code = error && typeof error === "object" && "code" in error
+    ? String((error as { code?: unknown }).code)
+    : "";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+    return new Error("DNS lookup failed or is temporarily unavailable. Confirm the domain DNS records and try again.");
+  }
+  if (error instanceof Error) return error;
+  return new Error("DNS lookup failed. Confirm the domain DNS records and try again.");
+}
+
+export function assertSuccessfulAssessmentStatus(statusCode: number) {
+  if (statusCode >= 300 && statusCode < 400) {
+    throw new Error(`The HTTPS server redirected this domain (HTTP ${statusCode}). Configure the verified hostname to serve the website directly over HTTPS, then scan again.`);
+  }
+  if (statusCode < 200 || statusCode >= 300) {
+    throw new Error(`The HTTPS server returned HTTP ${statusCode}. The page could not be assessed reliably; fix the website response and try again.`);
+  }
+}
+
+export function isPublicIpv4(address: string) {
   const parts = address.split(".").map(Number);
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
   const [a, b, c] = parts;
@@ -140,10 +161,7 @@ export async function auditVerifiedWebsite(hostname: string) {
   try {
     address = await resolvePinnedAddress(hostname);
   } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
-    if (code === "ENOTFOUND" || code === "EAI_AGAIN") throw new Error("DNS lookup failed or is temporarily unavailable. Confirm the domain DNS records and try again.");
-    if (error instanceof Error && error.message.includes("DNS lookup timed out")) throw error;
-    throw error;
+    throw normalizeDnsLookupError(error);
   }
   // Inspect the same response path browsers use. Some hosting platforms
   // return different security headers for HEAD than for a normal page GET.
@@ -164,12 +182,7 @@ export async function auditVerifiedWebsite(hostname: string) {
   // A reachable error page or redirect is not a completed security assessment.
   // Do not award a misleading score from headers on an authentication/error page
   // or silently follow redirects to a different host.
-  if (response.statusCode >= 300 && response.statusCode < 400) {
-    throw new Error(`The HTTPS server redirected this domain (HTTP ${response.statusCode}). Configure the verified hostname to serve the website directly over HTTPS, then scan again.`);
-  }
-  if (response.statusCode < 200 || response.statusCode >= 300) {
-    throw new Error(`The HTTPS server returned HTTP ${response.statusCode}. The page could not be assessed reliably; fix the website response and try again.`);
-  }
+  assertSuccessfulAssessmentStatus(response.statusCode);
 
   const findings: SecurityFinding[] = [];
   const headers = response.headers;

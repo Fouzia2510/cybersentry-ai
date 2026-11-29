@@ -1119,6 +1119,41 @@ button:disabled {
   cursor: default;
 }
 
+.domain-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.domain-row-action {
+  min-height: 29px;
+  padding: 0 9px;
+  border: 1px solid #344963;
+  border-radius: 5px;
+  background: #142338;
+  color: #c7dcf5;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.domain-row-action:hover:not(:disabled) {
+  border-color: #62a8ff;
+  background: #1b3451;
+}
+
+.domain-row-action.danger {
+  border-color: #653b49;
+  background: #301e2a;
+  color: #ffb1bd;
+}
+
+.domain-row-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .domain-row strong,
 .domain-row small {
   display: block;

@@ -42,6 +42,7 @@ export default function Home() {
     expiresAt: string;
   } | null>(null);
   const [domainActionBusy, setDomainActionBusy] = useState(false);
+  const [domainDeleteBusy, setDomainDeleteBusy] = useState("");
   const [domainActionMessage, setDomainActionMessage] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
@@ -232,12 +233,37 @@ export default function Home() {
         recordValue: result.recordValue,
         expiresAt: result.expiresAt,
       });
-      setDomainActionMessage("Add this TXT record to your domain's DNS, then select Verify ownership.");
+      setDomainActionMessage(result.domain?.endsWith(".duckdns.org") ? "DuckDNS published the TXT challenge automatically. Select Verify ownership after DNS propagation." : "Add this TXT record to your domain's DNS, then select Verify ownership.");
       await refreshDomains();
     } catch {
       setDomainActionMessage("Could not reach the domain service. Please try again.");
     } finally {
       setDomainActionBusy(false);
+    }
+  }
+
+  async function deletePendingDomain(domain: string) {
+    if (!window.confirm(`Remove pending domain ${domain} from this workspace? Verified domains cannot be removed here.`)) return;
+    setDomainDeleteBusy(domain);
+    setDomainActionMessage("");
+    try {
+      const response = await fetch("/api/domains/delete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setDomainActionMessage(result.error || "Could not remove the pending domain.");
+        return;
+      }
+      if (challenge?.domain === domain) setChallenge(null);
+      setDomainActionMessage(`${domain} was removed from your pending domain list.`);
+      await refreshDomains();
+    } catch {
+      setDomainActionMessage("Could not reach the domain cleanup service. Please try again.");
+    } finally {
+      setDomainDeleteBusy("");
     }
   }
 
@@ -553,15 +579,27 @@ export default function Home() {
               ) : (
                 <div className="domain-list">
                   {domains.map((domain) => (
-                    <button type="button" className="domain-row domain-row-button" key={domain.id} onClick={() => void createDomainChallenge(domain.domain)} disabled={domainActionBusy || domain.verificationStatus === "verified"} aria-label={`Open DNS verification for ${domain.domain}`}>
+                    <div className="domain-row" key={domain.id}>
                       <span>
                         <strong>{domain.domain}</strong>
                         <small>Added {new Date(domain.createdAt).toLocaleDateString()}</small>
                       </span>
-                      <span className={domain.verificationStatus === "verified" ? "domain-status verified" : "domain-status pending"}>
-                        {domain.verificationStatus === "pending" ? "pending · Verify →" : "verified"}
-                      </span>
-                    </button>
+                      <div className="domain-row-actions">
+                        <span className={domain.verificationStatus === "verified" ? "domain-status verified" : "domain-status pending"}>
+                          {domain.verificationStatus === "pending" ? "pending" : "verified"}
+                        </span>
+                        {domain.verificationStatus === "pending" && (
+                          <>
+                            <button type="button" className="domain-row-action" onClick={() => void createDomainChallenge(domain.domain)} disabled={domainActionBusy || Boolean(domainDeleteBusy)}>
+                              Verify →
+                            </button>
+                            <button type="button" className="domain-row-action danger" onClick={() => void deletePendingDomain(domain.domain)} disabled={domainActionBusy || Boolean(domainDeleteBusy)} aria-label={`Remove pending domain ${domain.domain}`}>
+                              {domainDeleteBusy === domain.domain ? "Removing..." : "Remove"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}

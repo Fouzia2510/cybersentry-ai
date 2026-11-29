@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/security/rate-limit";
 import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { validatePublicDomain } from "@/lib/security/domain-validation";
@@ -42,6 +43,8 @@ async function publishDuckDnsTxt(hostname: string, recordValue: string, token: s
 }
 
 export async function POST(request: Request) {
+  const throttle = rateLimit(request, "domains", 5, 600000);
+  if (!throttle.allowed) return NextResponse.json({ error: "Too many requests. Please wait and retry." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   }
@@ -70,15 +73,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "This domain is already verified in your workspace." }, { status: 409 });
     }
 
-    if (!rows.length) {
-      const insert = await supabaseUserRequest("domains", accessToken, {
-        method: "POST",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ user_id: user.id, domain: validated.hostname, verification_status: "pending" }),
-      });
-      if (!insert.ok) return NextResponse.json({ error: "Could not save the pending domain. Check the database migration and RLS policies." }, { status: 503 });
-    }
-
     const secret = process.env.DOMAIN_VERIFICATION_SECRET;
     if (!secret || secret.length < 32) {
       return NextResponse.json({ error: "DOMAIN_VERIFICATION_SECRET must be configured with at least 32 characters." }, { status: 503 });
@@ -92,6 +86,15 @@ export async function POST(request: Request) {
       if (!token) return NextResponse.json({ error: "DUCKDNS_TOKEN is not configured on the server." }, { status: 503 });
       const published = await publishDuckDnsTxt(validated.hostname, recordValue, token);
       if (!published.ok) return NextResponse.json({ error: published.error }, { status: 502 });
+    }
+
+    if (!rows.length) {
+      const insert = await supabaseUserRequest("domains", accessToken, {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ user_id: user.id, domain: validated.hostname, verification_status: "pending" }),
+      });
+      if (!insert.ok) return NextResponse.json({ error: "DNS challenge was published, but the pending domain could not be saved. Retry after checking database permissions." }, { status: 503 });
     }
 
     return NextResponse.json({

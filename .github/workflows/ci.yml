@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
   push:
     branches: [main, "feature/**"]
 
@@ -28,6 +28,9 @@ jobs:
 
       - name: Run ESLint
         run: npm run lint
+
+      - name: Run automated tests
+        run: npm test
 
       - name: Build Next.js application
         run: npm run build
