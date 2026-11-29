@@ -6,31 +6,86 @@ function request(headers: Record<string, string> = {}) {
   return new Request("https://cybersentryai.test/api", { headers });
 }
 
-test("rate limit allows the configured number of requests and blocks the next", () => {
-  const key = "rate-limit-test-basic";
-  assert.equal(rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.21" }), key, 2, 60_000).allowed, true);
-  assert.equal(rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.21" }), key, 2, 60_000).allowed, true);
+function clearRedisConfig() {
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+}
 
-  const blocked = rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.21" }), key, 2, 60_000);
+test("in-memory fallback allows the configured number and blocks the next", async () => {
+  clearRedisConfig();
+  const key = "rate-limit-test-basic";
+  assert.equal((await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.21" }), key, 2, 60_000)).allowed, true);
+  assert.equal((await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.21" }), key, 2, 60_000)).allowed, true);
+
+  const blocked = await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.21" }), key, 2, 60_000);
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.remaining, 0);
+  assert.equal(blocked.backend, "memory");
   assert.ok(blocked.resetSeconds >= 1);
 });
 
-test("rate limits are isolated by client address", () => {
+test("in-memory limits are isolated by client address", async () => {
+  clearRedisConfig();
   const key = "rate-limit-test-client-isolation";
-  assert.equal(rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.22" }), key, 1, 60_000).allowed, true);
-  assert.equal(rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.23" }), key, 1, 60_000).allowed, true);
-  assert.equal(rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.22" }), key, 1, 60_000).allowed, false);
+  assert.equal((await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.22" }), key, 1, 60_000)).allowed, true);
+  assert.equal((await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.23" }), key, 1, 60_000)).allowed, true);
+  assert.equal((await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.22" }), key, 1, 60_000)).allowed, false);
 });
 
-test("prefers the Netlify client IP over the forwarded-for header", () => {
+test("prefers the Netlify client IP over the forwarded-for header", async () => {
+  clearRedisConfig();
   const key = "rate-limit-test-proxy-priority";
   const headers = {
     "x-nf-client-connection-ip": "198.51.100.24",
     "x-forwarded-for": "198.51.100.25",
   };
-  assert.equal(rateLimit(request(headers), key, 1, 60_000).allowed, true);
-  assert.equal(rateLimit(request(headers), key, 1, 60_000).allowed, false);
-  assert.equal(rateLimit(request({ "x-forwarded-for": "198.51.100.25" }), key, 1, 60_000).allowed, true);
+  assert.equal((await rateLimit(request(headers), key, 1, 60_000)).allowed, true);
+  assert.equal((await rateLimit(request(headers), key, 1, 60_000)).allowed, false);
+  assert.equal((await rateLimit(request({ "x-forwarded-for": "198.51.100.25" }), key, 1, 60_000)).allowed, true);
+});
+
+test("uses the shared Redis backend when configured", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+  globalThis.fetch = async () => new Response(JSON.stringify({ result: [1, 60_000] }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+  try {
+    const result = await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.30" }), "redis-test", 3, 60_000);
+    assert.equal(result.backend, "redis");
+    assert.equal(result.allowed, true);
+    assert.equal(result.remaining, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearRedisConfig();
+  }
+});
+
+test("fails closed when configured Redis is unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+  globalThis.fetch = async () => { throw new Error("network unavailable"); };
+  try {
+    const result = await rateLimit(request(), "redis-outage-test", 3, 60_000);
+    assert.equal(result.backend, "unavailable");
+    assert.equal(result.allowed, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearRedisConfig();
+  }
+});
+
+test("does not silently use memory when Redis configuration is incomplete", async () => {
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
+  try {
+    const result = await rateLimit(request(), "redis-config-test", 3, 60_000);
+    assert.equal(result.backend, "unavailable");
+    assert.equal(result.allowed, false);
+  } finally {
+    clearRedisConfig();
+  }
 });
