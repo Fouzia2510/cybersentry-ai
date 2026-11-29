@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/security/rate-limit";
 import { NextResponse } from "next/server";
 import { fetchWithTimeout } from "@/lib/supabase-rest";
 import {
@@ -7,6 +8,8 @@ import {
 } from "@/lib/supabase-rest";
 
 export async function POST(request: Request) {
+  const throttle = rateLimit(request, "signup", 5, 900000);
+  if (!throttle.allowed) return NextResponse.json({ error: "Too many requests. Please wait and retry." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   }
