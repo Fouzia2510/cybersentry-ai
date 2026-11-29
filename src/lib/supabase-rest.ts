@@ -11,7 +11,7 @@ type SupabaseSession = {
   expires_in?: number;
 };
 
-async function fetchWithTimeout(input: string | URL, init: RequestInit = {}, timeoutMs = 10_000) {
+export async function fetchWithTimeout(input: string | URL, init: RequestInit = {}, timeoutMs = 10_000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
