@@ -42,17 +42,24 @@ function isPublicIpv4(address: string) {
 }
 
 async function resolvePinnedAddress(hostname: string) {
-  // DNS lookups are bounded so a slow resolver cannot indefinitely occupy a scan.
-  const records = await Promise.race([
-    lookup(hostname, { all: true, verbatim: true }),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("DNS lookup timed out after 5 seconds. Try again shortly.")), 5000)),
-  ]);
-  const ipv4 = records.filter((record) => record.family === 4);
-  if (!ipv4.length) throw new Error("The domain does not resolve to a public IPv4 address.");
-  if (ipv4.some((record) => !isPublicIpv4(record.address))) {
-    throw new Error("The domain resolves to a non-public network address and cannot be scanned.");
+  // DNS lookups are bounded and the timer is always cleared to avoid lingering handles.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const records = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("DNS lookup timed out after 5 seconds. Try again shortly.")), 5000);
+      }),
+    ]);
+    const ipv4 = records.filter((record) => record.family === 4);
+    if (!ipv4.length) throw new Error("The domain does not resolve to a public IPv4 address.");
+    if (ipv4.some((record) => !isPublicIpv4(record.address))) {
+      throw new Error("The domain resolves to a non-public network address and cannot be scanned.");
+    }
+    return ipv4[0].address;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return ipv4[0].address;
 }
 
 function requestSite(hostname: string, address: string, method: "HEAD" | "GET"): Promise<SiteResponse> {
