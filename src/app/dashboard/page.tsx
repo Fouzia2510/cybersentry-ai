@@ -603,7 +603,7 @@ export default function Home() {
                   ))}
                 </div>
               )}
-              <p className="domain-note">DNS ownership verification only. This does not scan the website or test for vulnerabilities.</p>
+              <p className="domain-note">DNS ownership verification proves control of this domain only. A domain is counted as monitored after a successful HTTPS assessment; a reachable website must be configured on port 443. Verification alone does not mean the website is online or vulnerability-free.</p>
             </section>
           )}
 
@@ -622,8 +622,8 @@ export default function Home() {
                 <span>MONITORED WEBSITES</span>
                 <span className="stat-icon cyan">◎</span>
               </div>
-              <div className="stat-value">{domains.filter((domain) => domain.verificationStatus === "verified").length.toString().padStart(2, "0")}</div>
-              <div className="stat-footer">Verified websites</div>
+              <div className="stat-value">{domains.filter((domain) => domain.verificationStatus === "verified" && scans.some((scan) => scan.domain === domain.domain && scan.status === "completed")).length.toString().padStart(2, "0")}</div>
+              <div className="stat-footer">Verified domains with a completed scan</div>
             </article>
 
             <article className="stat-card">
