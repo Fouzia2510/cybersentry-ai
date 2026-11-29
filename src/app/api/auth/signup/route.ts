@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";\nimport { fetchWithTimeout } from "@/lib/supabase-rest";
 import {
   getSupabaseConfig,
   isSameOriginRequest,
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
 
   try {
     const { url, key } = getSupabaseConfig();
-    const auth = await fetch(`${url}/auth/v1/signup`, {
+    const auth = await fetchWithTimeout(`${url}/auth/v1/signup`, {
       method: "POST",
       headers: { apikey: key, "Content-Type": "application/json" },
       body: JSON.stringify({ email: email.trim(), password }),
