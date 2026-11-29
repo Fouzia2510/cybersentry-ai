@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPublicIpv4 } from "../src/lib/security/site-audit.ts";
+import { assertSuccessfulAssessmentStatus, isPublicIpv4, normalizeDnsLookupError } from "../src/lib/security/site-audit.ts";
 
 test("accepts representative globally routable IPv4 addresses", () => {
   for (const address of ["1.1.1.1", "8.8.8.8", "93.184.216.34"]) {
@@ -23,4 +23,38 @@ test("rejects malformed IPv4 input", () => {
   for (const address of ["", "localhost", "1.2.3", "256.1.1.1", "-1.2.3.4", "1.2.3.999"]) {
     assert.equal(isPublicIpv4(address), false, address);
   }
+});
+
+
+test("accepts successful HTTP response statuses for assessment", () => {
+  for (const status of [200, 201, 204, 299]) {
+    assert.doesNotThrow(() => assertSuccessfulAssessmentStatus(status));
+  }
+});
+
+test("rejects redirects instead of following them during assessment", () => {
+  for (const status of [300, 301, 302, 307, 308]) {
+    assert.throws(
+      () => assertSuccessfulAssessmentStatus(status),
+      new RegExp(`redirected this domain \\(HTTP ${status}\\)`),
+    );
+  }
+});
+
+test("rejects non-success HTTP responses as incomplete assessments", () => {
+  for (const status of [0, 199, 400, 401, 403, 404, 429, 500, 503]) {
+    assert.throws(() => assertSuccessfulAssessmentStatus(status), /could not be assessed reliably/);
+  }
+});
+
+test("normalizes DNS not-found and temporary resolver errors", () => {
+  for (const code of ["ENOTFOUND", "EAI_AGAIN"]) {
+    const error = Object.assign(new Error("resolver detail"), { code });
+    assert.match(normalizeDnsLookupError(error).message, /DNS lookup failed or is temporarily unavailable/);
+  }
+});
+
+test("preserves DNS timeout detail for actionable feedback", () => {
+  const timeout = new Error("DNS lookup timed out after 5 seconds. Try again shortly.");
+  assert.equal(normalizeDnsLookupError(timeout), timeout);
 });
