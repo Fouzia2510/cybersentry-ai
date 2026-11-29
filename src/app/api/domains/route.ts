@@ -10,6 +10,37 @@ import {
 
 const CHALLENGE_TTL_SECONDS = 30 * 60;
 
+async function publishDuckDnsTxt(hostname: string, recordValue: string, token: string) {
+  const subdomain = hostname.replace(/\\.duckdns\\.org$/i, "");
+  const url = new URL("https://www.duckdns.org/update");
+  url.searchParams.set("domains", subdomain);
+  url.searchParams.set("token", token);
+  url.searchParams.set("txt", recordValue);
+  url.searchParams.set("verbose", "true");
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetch(url.toString(), { cache: "no-store", signal: controller.signal });
+    const body = (await response.text()).trim();
+    const firstLine = body.split(/[\\r\\n]/, 1)[0]?.trim().toLowerCase() ?? "";
+    if (!response.ok) {
+      console.warn("DuckDNS TXT publish HTTP failure", response.status);
+      return { ok: false as const, error: "DuckDNS returned an HTTP error. Check the token and DuckDNS service status." };
+    }
+    if (firstLine === "ok") return { ok: true as const };
+    // DuckDNS often responds with KO for an invalid token or subdomain. Avoid logging or returning secrets.
+    console.warn("DuckDNS TXT publish rejected", firstLine.slice(0, 24));
+    return { ok: false as const, error: "DuckDNS rejected the update. Confirm the token and that this subdomain belongs to your DuckDNS account." };
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    console.warn("DuckDNS TXT publish request failed", timedOut ? "timeout" : "network");
+    return { ok: false as const, error: timedOut ? "DuckDNS request timed out. Please retry shortly." : "DuckDNS could not be reached. Please retry shortly." };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
@@ -55,20 +86,14 @@ export async function POST(request: Request) {
     const expires = Math.floor(Date.now() / 1000) + CHALLENGE_TTL_SECONDS;
     const signature = createHmac("sha256", secret).update(`cybersentryai:v1:${validated.hostname}:${expires}`).digest("hex");
     const recordValue = `${expires}.${signature}`;
-    // If this is a DuckDNS hostname and the token is configured, publish the TXT value
-    // on the DuckDNS-managed apex hostname. Never expose the token to the client.
-    if (validated.hostname.endsWith(".duckdns.org") && process.env.DUCKDNS_TOKEN) {
-      const duckdns = new URL("https://www.duckdns.org/update");
-      duckdns.searchParams.set("domains", validated.hostname.replace(/\.duckdns\.org$/i, ""));
-      duckdns.searchParams.set("token", process.env.DUCKDNS_TOKEN);
-      duckdns.searchParams.set("txt", recordValue);
-      duckdns.searchParams.set("verbose", "true");
-      const update = await fetch(duckdns.toString(), { cache: "no-store" });
-      const updateText = (await update.text()).trim();
-      if (!update.ok || !updateText.toLowerCase().startsWith("ok")) {
-        return NextResponse.json({ error: "DuckDNS could not publish the TXT challenge. Check the server-side DUCKDNS_TOKEN and try again." }, { status: 502 });
-      }
+
+    if (validated.hostname.endsWith(".duckdns.org")) {
+      const token = process.env.DUCKDNS_TOKEN;
+      if (!token) return NextResponse.json({ error: "DUCKDNS_TOKEN is not configured on the server." }, { status: 503 });
+      const published = await publishDuckDnsTxt(validated.hostname, recordValue, token);
+      if (!published.ok) return NextResponse.json({ error: published.error }, { status: 502 });
     }
+
     return NextResponse.json({
       ok: true,
       domain: validated.hostname,
