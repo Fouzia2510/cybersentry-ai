@@ -89,3 +89,48 @@ test("does not silently use memory when Redis configuration is incomplete", asyn
     clearRedisConfig();
   }
 });
+
+test("fails closed on non-success Redis HTTP responses", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+  globalThis.fetch = async () => new Response("server error", { status: 503 });
+  try {
+    const result = await rateLimit(request(), "redis-http-error-test", 3, 60_000);
+    assert.equal(result.backend, "unavailable");
+    assert.equal(result.allowed, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearRedisConfig();
+  }
+});
+
+test("fails closed on malformed Redis counter payloads", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+  globalThis.fetch = async () => new Response(JSON.stringify({ result: ["invalid", -1] }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+  try {
+    const result = await rateLimit(request(), "redis-malformed-test", 3, 60_000);
+    assert.equal(result.backend, "unavailable");
+    assert.equal(result.allowed, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearRedisConfig();
+  }
+});
+
+test("rejects Redis URLs that are not HTTPS", async () => {
+  process.env.UPSTASH_REDIS_REST_URL = "http://redis.example.test";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+  try {
+    const result = await rateLimit(request(), "redis-insecure-url-test", 3, 60_000);
+    assert.equal(result.backend, "unavailable");
+    assert.equal(result.allowed, false);
+  } finally {
+    clearRedisConfig();
+  }
+});
