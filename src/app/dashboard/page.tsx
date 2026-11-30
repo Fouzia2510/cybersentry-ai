@@ -786,7 +786,9 @@ export default function Home() {
               <div className="panel-title"><div><h3>Threat Intelligence</h3><p>Local intelligence derived only from your completed security assessments</p></div><button onClick={refreshScans}>↻ Refresh</button></div>
               {scanHistoryError && <p className="domain-error" role="alert">{scanHistoryError}</p>}
               {scans.length === 0 ? <p className="domain-empty">No assessment data yet. Run a passive scan to populate this intelligence workspace. External threat feeds are not connected.</p> : (() => {
-                const items = scans.flatMap((scan) => (scan.findings || []).map((finding) => ({ ...finding, domain: scan.domain, date: scan.created_at }))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+                const latestByDomain = new Map<string, ScanRecord>();
+                for (const scan of scans) if (!latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
+                const items = Array.from(latestByDomain.values()).flatMap((scan) => (scan.findings || []).map((finding) => ({ ...finding, domain: scan.domain, date: scan.created_at }))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
                 const counts = { critical: items.filter(i=>i.severity==="critical").length, high: items.filter(i=>i.severity==="high").length, medium: items.filter(i=>i.severity==="medium").length, low: items.filter(i=>i.severity==="low").length, info: items.filter(i=>i.severity==="info").length };
                 return <>
                   <div className="finding-summary">{(["critical","high","medium","low","info"] as const).map((severity)=><span key={severity} className={`finding-count ${severity}`}>{counts[severity]} {severity}</span>)}</div>
