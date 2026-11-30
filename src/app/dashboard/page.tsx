@@ -174,11 +174,12 @@ export default function Home() {
       const response = await fetch("/api/health", { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Health check failed.");
+      await Promise.all([refreshDomains(), refreshScans()]);
       setLastUpdated(new Date().toLocaleTimeString());
       setRefreshMessage(
         result.supabase?.status === "reachable"
-          ? "Workspace checked. Database API is reachable."
-          : "Workspace checked. Database service is not configured or could not be reached."
+          ? "Dashboard data refreshed. Workspace database is reachable."
+          : "Dashboard data refreshed, but the database service may be unavailable."
       );
     } catch {
       setRefreshMessage("Unable to refresh right now. Check your connection and try again.");
@@ -640,8 +641,8 @@ export default function Home() {
                 <span>ACTIVE THREATS</span>
                 <span className="stat-icon red">⌁</span>
               </div>
-              <div className="stat-value">--</div>
-              <div className="stat-footer">Threat monitoring not connected</div>
+              <div className="stat-value">Not live</div>
+              <div className="stat-footer">Continuous threat-feed monitoring is not enabled. Findings shown elsewhere are scan observations.</div>
             </article>
           </div>
 
