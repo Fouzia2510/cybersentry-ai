@@ -53,6 +53,32 @@ export default function Home() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
 
+  function exportReportCsv(scan: ScanRecord) {
+    const rows = [
+      ["Field", "Value"],
+      ["Domain", scan.domain],
+      ["Score", scan.score],
+      ["Assessment date", scan.created_at],
+      ["HTTP status", scan.http_status ?? ""],
+      ["TLS protocol", scan.tls_protocol ?? ""],
+      ["Finding count", scan.findings?.length ?? 0],
+      [],
+      ["Code", "Severity", "Title", "Description", "Evidence", "Recommendation"],
+      ...(scan.findings || []).map((f) => [f.code, f.severity, f.title, f.description, f.evidence ?? "", f.recommendation]),
+    ];
+    const csv = rows.map((row) => row.map((cell) => {
+      const value = String(cell ?? "");
+      return '"' + value.replace(/"/g, '""') + '"';
+    }).join(",")).join("\\r\\n");
+    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cybersentry-report-${scan.domain}-${scan.created_at.slice(0,10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function analyzeReport(scan: ScanRecord) {
     setAiBusy(true); setAiError(""); setAiAnalysis("");
     try {
@@ -766,7 +792,7 @@ export default function Home() {
                   <div className="scan-result-heading"><div><span className="eyebrow">PASSIVE ASSESSMENT</span><h4>{selectedReport.domain}</h4><p>HTTP {selectedReport.http_status ?? "—"} · {selectedReport.tls_protocol ?? "TLS details unavailable"}</p></div><div className="scan-score"><strong>{selectedReport.score}</strong><span>/100</span></div></div>
                   <div className="finding-summary">{(["critical","high","medium","low","info"] as const).map(s=><span key={s} className={`finding-count ${s}`}>{selectedReport.summary?.[s] ?? 0} {s}</span>)}</div>
                   <div className="finding-list">{(selectedReport.findings||[]).map(f=><article className="finding-card" key={f.code}><div><span className={`severity ${f.severity}`}>{f.severity}</span><strong>{f.title}</strong></div><p>{f.description}</p>{f.evidence&&<p><strong>Evidence:</strong> {f.evidence}</p>}<small>Recommended action: {f.recommendation}</small></article>)}</div>
-                  <button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button>
+                  <div className="scan-form"><button className="scan-button" onClick={()=>exportReportCsv(selectedReport)}>Export CSV</button><button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button></div>
                   <div className="content-panel"><div className="panel-title"><div><h3>AI Security Analyst</h3><p>AI interpretation of this passive scan report</p></div></div><button className="scan-button" disabled={aiBusy} onClick={() => analyzeReport(selectedReport)}>{aiBusy ? "Analyzing report..." : "✦ Analyze with AI"}</button>{aiError && <p className="domain-error" role="alert">{aiError}</p>}{aiAnalysis && <article className="finding-card"><p style={{whiteSpace:"pre-wrap"}}>{aiAnalysis}</p></article>}</div>
                   {(()=>{const previous=scans.filter(s=>s.domain===selectedReport.domain&&s.id!==selectedReport.id&&Date.parse(s.created_at)<Date.parse(selectedReport.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];return previous?<div className="domain-note"><strong>Previous assessment comparison:</strong> Score {previous.score} → {selectedReport.score} ({selectedReport.score-previous.score>=0?"+":""}{selectedReport.score-previous.score} points). Findings: {previous.findings?.length??0} → {selectedReport.findings?.length??0}. Comparison uses the previous saved assessment for this domain.</div>:<p className="domain-note">No earlier report for this domain is available to compare.</p>})()}
                 </div>
