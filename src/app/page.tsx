@@ -11,7 +11,7 @@ export default function HomePage() {
           <span>CyberSentry<span className="brand-accent">AI</span></span>
         </Link>
         <div className="nav-actions">
-          <Link className="login-link" href="/login">Log in</Link>
+          <Link className="login-link" href="/pricing">Plans</Link><Link className="login-link" href="/login">Log in</Link>
           <Link className="nav-cta" href="/login?mode=signup">Create account <span>↗</span></Link>
         </div>
       </nav>
