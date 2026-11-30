@@ -68,8 +68,8 @@ export default function Home() {
     ];
     const csv = rows.map((row) => row.map((cell) => {
       let value = String(cell ?? "");
-      // Neutralize spreadsheet formula injection in untrusted report fields.
-      if (/^[\\s]*[=+\\-@\\t\\r]/.test(value)) value = "'" + value;
+      // Prefix spreadsheet formula-triggering characters in untrusted fields.
+      if (/^\\s*[=+\\-@\\t\\r]/.test(value)) value = "'" + value;
       return '"' + value.replace(/"/g, '""') + '"';
     }).join(",")).join("\\r\\n");
     const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
