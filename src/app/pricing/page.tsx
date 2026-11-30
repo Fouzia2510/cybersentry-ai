@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 const plans = [
- {name:"Starter",price:"Free",note:"For getting your first security overview.",features:["1 verified website","Manual passive assessments","Security findings & recommendations","Scan history in your workspace"],cta:"Start free",highlight:false},
+ {name:"Starter",price:"Free",note:"For getting your first security overview.",features:["Single-domain free tier (planned limit)","Manual passive assessments where available","Security findings & recommendations","Scan history in your workspace"],cta:"Start free",highlight:false},
  {name:"Professional",price:"Planned",note:"For teams managing several websites.",features:["Multiple website monitoring","Scheduled recurring assessments","Change alerts","Exportable reports","Priority support"],cta:"Coming soon",highlight:true},
  {name:"Business",price:"Planned",note:"For organizations and security teams.",features:["Team workspace & roles","Portfolio-level reporting","Advanced alerting","Compliance-oriented report workflows","Business support"],cta:"Coming soon",highlight:false}
 ];
