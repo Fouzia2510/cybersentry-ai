@@ -20,6 +20,14 @@ const REDIS_SCRIPT = [
   "return {count, ttl}",
 ].join("\n");
 
+function normalizeEnv(value: string | undefined): string {
+  let normalized = value?.trim() ?? "";
+  if ((normalized.startsWith('"') && normalized.endsWith('"')) || (normalized.startsWith("'") && normalized.endsWith("'"))) {
+    normalized = normalized.slice(1, -1).trim();
+  }
+  return normalized;
+}
+
 function getClientKey(request: Request) {
   const client = request.headers.get("x-nf-client-connection-ip")?.trim()
     || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
@@ -50,62 +58,63 @@ function memoryRateLimit(bucketKey: string, limit: number, windowMs: number): Ra
   };
 }
 
-/**
- * Uses Upstash Redis REST + an atomic Lua script when configured.
- * The in-memory fallback is explicitly best-effort and is not shared between
- * serverless instances. A configured-but-unavailable Redis store fails closed.
- */
+/** Shared Upstash enforcement; configured failures fail closed. */
 export async function rateLimit(
   request: Request,
   key: string,
   limit: number,
   windowMs: number,
 ): Promise<RateLimitResult> {
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const redisUrl = normalizeEnv(process.env.UPSTASH_REDIS_REST_URL);
+  const redisToken = normalizeEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
   const hasRedisConfig = Boolean(redisUrl || redisToken);
   const bucketKey = `cybersentryai:ratelimit:${key}:${getClientKey(request)}`;
 
   if (!hasRedisConfig) return memoryRateLimit(bucketKey, limit, windowMs);
   if (!redisUrl || !redisToken) {
+    console.warn("[rate-limit] Redis configuration incomplete (URL/token missing).");
+    return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(redisUrl);
+    if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash) {
+      console.warn("[rate-limit] Redis URL rejected: expected clean HTTPS REST endpoint.");
+      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+    }
+  } catch {
+    console.warn("[rate-limit] Redis URL rejected: invalid URL format.");
     return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
   }
 
   try {
-    const parsedUrl = new URL(redisUrl);
-    if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
-      throw new Error("Invalid Redis REST URL");
-    }
     const response = await fetch(parsedUrl.toString(), {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${redisToken}`,
-        "Content-Type": "application/json",
-      },
+      headers: { Authorization: `Bearer ${redisToken}`, "Content-Type": "application/json" },
       body: JSON.stringify(["EVAL", REDIS_SCRIPT, "1", bucketKey, String(windowMs)]),
       cache: "no-store",
       signal: AbortSignal.timeout(1_500),
     });
-    if (!response.ok) throw new Error("Redis rate-limit request failed");
-    const payload = await response.json() as { result?: unknown; error?: string };
-    if (payload.error || !Array.isArray(payload.result)) throw new Error("Invalid Redis rate-limit response");
-
-    const [count, ttl] = payload.result;
-    if (
-      typeof count !== "number" || !Number.isSafeInteger(count) || count < 1
-      || typeof ttl !== "number" || !Number.isFinite(ttl) || ttl < 0
-    ) {
-      throw new Error("Invalid Redis rate-limit counters");
+    if (!response.ok) {
+      console.warn(`[rate-limit] Redis REST returned HTTP ${response.status}.`);
+      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
     }
-    return {
-      allowed: count <= limit,
-      remaining: Math.max(0, limit - count),
-      resetSeconds: Math.max(1, Math.ceil(ttl / 1000)),
-      backend: "redis",
-    };
-  } catch {
-    // Do not silently fall back to per-instance counters when shared enforcement
-    // was explicitly configured: that would create a false sense of protection.
+    const payload = await response.json() as { result?: unknown; error?: string };
+    if (payload.error || !Array.isArray(payload.result)) {
+      console.warn("[rate-limit] Redis REST returned an unexpected payload.");
+      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+    }
+    const [count, ttl] = payload.result;
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1
+      || typeof ttl !== "number" || !Number.isFinite(ttl) || ttl < 0) {
+      console.warn("[rate-limit] Redis REST counters failed validation.");
+      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+    }
+    return { allowed: count <= limit, remaining: Math.max(0, limit - count),
+      resetSeconds: Math.max(1, Math.ceil(ttl / 1000)), backend: "redis" };
+  } catch (error) {
+    console.warn("[rate-limit] Redis REST request failed:", error instanceof Error ? error.name : "unknown error");
     return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
   }
 }

@@ -134,3 +134,27 @@ test("rejects Redis URLs that are not HTTPS", async () => {
     clearRedisConfig();
   }
 });
+
+test("normalizes surrounding quotes and whitespace in Redis environment values", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = '  "https://redis.example.test"  ';
+  process.env.UPSTASH_REDIS_REST_TOKEN = '  "test-token"  ';
+  let capturedUrl = "";
+  let capturedAuth = "";
+  globalThis.fetch = async (input, init) => {
+    capturedUrl = String(input);
+    capturedAuth = new Headers(init?.headers).get("Authorization") ?? "";
+    return new Response(JSON.stringify({ result: [1, 60_000] }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const result = await rateLimit(request(), "redis-env-normalize-test", 3, 60_000);
+    assert.equal(result.backend, "redis");
+    assert.equal(capturedUrl, "https://redis.example.test/");
+    assert.equal(capturedAuth, "Bearer test-token");
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearRedisConfig();
+  }
+});
