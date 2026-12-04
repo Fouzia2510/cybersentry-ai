@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 export default function BookStudioPage() {
   const [idea, setIdea] = useState("");
@@ -11,33 +11,58 @@ export default function BookStudioPage() {
   const [tone, setTone] = useState("Engaging and clear");
   const [length, setLength] = useState("Short book (8–12 chapters)");
   const [result, setResult] = useState("");
+  const [mode, setMode] = useState<"ai" | "free-template" | "">("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const words = useMemo(() => result.trim() ? result.trim().split(/\\s+/).length : 0, [result]);
 
   async function createBook(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError(""); setResult("");
+    e.preventDefault();
+    setBusy(true); setError(""); setNotice(""); setCopied(false);
     try {
       const response = await fetch("/api/book-studio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idea, title, genre, language, tone, length }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Book generation is unavailable.");
-      setResult(data.manuscript);
+      setResult(typeof data.manuscript === "string" ? data.manuscript : "");
+      setMode(data.mode === "ai" ? "ai" : "free-template");
+      setNotice(data.notice || (data.mode === "ai" ? "AI first draft created. Review and edit before publication." : "Free structured framework created. Expand each chapter with your own writing and research."));
     } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong."); }
     finally { setBusy(false); }
   }
 
+  async function copyDraft() {
+    try { await navigator.clipboard.writeText(result); setCopied(true); }
+    catch { setError("Clipboard access was blocked. Select the manuscript text and copy it manually."); }
+  }
+
+  function downloadDraft() {
+    const blob = new Blob([result], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (title.trim() || "cybersentry-book-draft").replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() + ".md";
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+  }
+
   return <main className="studio"><nav><Link href="/">◈ CyberSentryAI</Link><Link href="/">Back to home</Link></nav>
-    <section className="intro"><span>CREATIVE WORKSPACE · AI WRITING</span><h1>Your ideas.<br/><em>Your book.</em></h1><p>Share your concept, a short overview or your own notes. Build a tailored outline and first manuscript draft in your chosen style.</p></section>
+    <section className="intro"><span>CREATIVE WORKSPACE · BOOK STUDIO</span><h1>Turn your ideas<br/><em>into a book.</em></h1><p>Build a book outline and manuscript draft from your own concept. Choose your genre, language and writing direction, then edit, copy or download your work.</p></section>
     <form className="builder" onSubmit={createBook}>
-      <label>Book concept and your content overview<textarea required minLength={30} maxLength={12000} value={idea} onChange={e=>setIdea(e.target.value)} placeholder="Describe the book you want: its message, key ideas, story, audience, important points or any content you have already written…" rows={8}/></label>
-      <div className="fields"><label>Working title<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Optional book title"/></label><label>Genre<select value={genre} onChange={e=>setGenre(e.target.value)}>{["Non-fiction","Fiction","Biography / Memoir","Business","Self-help","Education","Science & Technology","Poetry","Children’s book","Other"].map(x=><option key={x}>{x}</option>)}</select></label><label>Language<select value={language} onChange={e=>setLanguage(e.target.value)}>{["English","Urdu","Roman Urdu","Arabic","Spanish","French"].map(x=><option key={x}>{x}</option>)}</select></label><label>Writing style<select value={tone} onChange={e=>setTone(e.target.value)}>{["Engaging and clear","Professional and authoritative","Warm and conversational","Inspirational","Academic and research-led","Literary and descriptive","Simple for beginners"].map(x=><option key={x}>{x}</option>)}</select></label><label>Book size<select value={length} onChange={e=>setLength(e.target.value)}>{["Short book (8–12 chapters)","Standard book (12–18 chapters)","Detailed book (18–24 chapters)"].map(x=><option key={x}>{x}</option>)}</select></label></div>
-      <button disabled={busy || idea.trim().length<30}>{busy ? "Creating your draft…" : "Create my book draft →"}</button>
-      <small>AI-generated drafts need your review. Add only content you own or have permission to use.</small>
+      <label>Book concept and source material<textarea required minLength={30} maxLength={12000} value={idea} onChange={e=>setIdea(e.target.value)} placeholder="Describe the book: its central message, target readers, key ideas, chapters, story, examples and any notes you have already written…" rows={9}/><small className="counter">{idea.length.toLocaleString()} / 12,000 characters · Minimum 30</small></label>
+      <div className="fields"><label>Working title<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} placeholder="Optional book title"/></label><label>Genre<select value={genre} onChange={e=>setGenre(e.target.value)}>{["Non-fiction","Fiction","Biography / Memoir","Business","Self-help","Education","Science & Technology","Poetry","Children’s book","Other"].map(x=><option key={x}>{x}</option>)}</select></label><label>Language<select value={language} onChange={e=>setLanguage(e.target.value)}>{["English","Urdu","Roman Urdu","Arabic","Spanish","French"].map(x=><option key={x}>{x}</option>)}</select></label><label>Writing style<select value={tone} onChange={e=>setTone(e.target.value)}>{["Engaging and clear","Professional and authoritative","Warm and conversational","Inspirational","Academic and research-led","Literary and descriptive","Simple for beginners"].map(x=><option key={x}>{x}</option>)}</select></label><label>Book size<select value={length} onChange={e=>setLength(e.target.value)}>{["Short book (8–12 chapters)","Standard book (12–18 chapters)","Detailed book (18–24 chapters)"].map(x=><option key={x}>{x}</option>)}</select></label></div>
+      <button disabled={busy || idea.trim().length<30}>{busy ? "Building your draft…" : "Create book draft →"}</button>
+      <small>Your content is sent to the writing endpoint to create the draft. Use only material you own or have permission to use.</small>
     </form>
-    {error && <p className="error">{error}</p>}
-    {result && <section className="result"><div><h2>Your manuscript draft</h2><button type="button" onClick={()=>navigator.clipboard.writeText(result)}>Copy manuscript</button></div><article>{result}</article></section>}
-    <footer>Book Studio is a separate creative module. It does not access CyberSentryAI security data.</footer>
+    {error && <p className="error" role="alert">{error}</p>}
+    {result && <section className="result"><div className="result-head"><div><h2>Your manuscript workspace</h2><p>{words.toLocaleString()} words · Editable draft</p></div><div className="actions"><button type="button" onClick={copyDraft}>{copied ? "Copied ✓" : "Copy"}</button><button type="button" onClick={downloadDraft}>Download .md</button></div></div>
+      <div className="mode-note">{mode === "ai" ? "AI first draft" : "Free structured framework"} · {notice}</div>
+      <label className="editor-label" htmlFor="manuscript-editor">Edit your manuscript</label><textarea id="manuscript-editor" className="manuscript-editor" value={result} onChange={e=>setResult(e.target.value)} spellCheck />
+      <p className="editor-tip">Changes stay in this page while it remains open. Download your draft to keep a copy.</p>
+    </section>}
+    <footer>Book Studio is a separate creative workspace. It does not access CyberSentryAI security scans, domains or reports. Review facts, sources, permissions and originality before publishing.</footer>
     <style jsx>{`
-      .studio{min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#12344a,#07111f 55%);color:#edf6ff;padding:0 7vw 60px;font-family:Arial,sans-serif}.studio nav{height:76px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff18}.studio a{color:#bfeaf1;text-decoration:none;font-weight:700}.intro{max-width:780px;padding:65px 0 35px}.intro span{font-size:10px;letter-spacing:2px;color:#65d5e5;font-weight:700}.intro h1{font-size:clamp(42px,7vw,72px);line-height:1.03;letter-spacing:-3px;margin:18px 0}.intro em{font-style:normal;color:#76d9e8}.intro p{max-width:650px;color:#9db1c4;line-height:1.8}.builder,.result{max-width:900px;border:1px solid #28445a;background:#0c1c2c;padding:28px;border-radius:16px;box-shadow:0 20px 60px #0003}.builder label{display:grid;gap:9px;color:#d9e8f5;font-size:12px;font-weight:700}.builder textarea,.builder input,.builder select{width:100%;box-sizing:border-box;background:#071421;border:1px solid #355268;border-radius:8px;padding:13px;color:#eef8ff;font:inherit;font-weight:400}.builder textarea{resize:vertical;line-height:1.6}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:20px 0}.builder button,.result button{border:0;border-radius:8px;background:linear-gradient(110deg,#1688b8,#286cce);color:white;padding:14px 20px;font-weight:700;cursor:pointer}.builder button:disabled{opacity:.55;cursor:wait}.builder small{display:block;color:#7f97aa;margin-top:14px;line-height:1.6}.error{color:#ffb4b4}.result{margin-top:24px}.result>div{display:flex;align-items:center;justify-content:space-between;gap:12px}.result h2{font-size:22px}.result article{white-space:pre-wrap;line-height:1.8;color:#c4d4e2;max-height:800px;overflow:auto}.studio footer{max-width:900px;margin-top:25px;color:#7890a5;font-size:11px}@media(max-width:650px){.studio{padding:0 20px 40px}.intro{padding-top:45px}.fields{grid-template-columns:1fr}.builder,.result{padding:19px}.result>div{align-items:flex-start;flex-direction:column}}
+      .studio{min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#12344a,#07111f 55%);color:#edf6ff;padding:0 7vw 60px;font-family:Arial,sans-serif}.studio nav{height:76px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff18}.studio a{color:#bfeaf1;text-decoration:none;font-weight:700}.intro{max-width:780px;padding:65px 0 35px}.intro span{font-size:10px;letter-spacing:2px;color:#65d5e5;font-weight:700}.intro h1{font-size:clamp(42px,7vw,72px);line-height:1.03;letter-spacing:-3px;margin:18px 0}.intro em{font-style:normal;color:#76d9e8}.intro p{max-width:650px;color:#9db1c4;line-height:1.8}.builder,.result{max-width:900px;border:1px solid #28445a;background:#0c1c2c;padding:28px;border-radius:16px;box-shadow:0 20px 60px #0003}.builder label{display:grid;gap:9px;color:#d9e8f5;font-size:12px;font-weight:700}.builder textarea,.builder input,.builder select{width:100%;box-sizing:border-box;background:#071421;border:1px solid #355268;border-radius:8px;padding:13px;color:#eef8ff;font:inherit;font-weight:400}.builder textarea{resize:vertical;line-height:1.6}.builder .counter{margin:0;color:#7f97aa;font-size:11px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:20px 0}.fields label{display:grid;gap:9px}.builder button,.result button{border:0;border-radius:8px;background:linear-gradient(110deg,#1688b8,#286cce);color:white;padding:13px 18px;font-weight:700;cursor:pointer}.builder button:disabled{opacity:.55;cursor:wait}.builder>small{display:block;color:#7f97aa;margin-top:14px;line-height:1.6}.error{color:#ffb4b4}.result{margin-top:24px}.result-head{display:flex;align-items:center;justify-content:space-between;gap:15px}.result h2{font-size:22px;margin:0 0 6px}.result-head p,.editor-tip{color:#89a2b7;font-size:12px;margin:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.mode-note{margin:20px 0;padding:12px 14px;border:1px solid #31536a;border-radius:8px;background:#10283a;color:#a9dce8;font-size:12px;line-height:1.6}.editor-label{display:block;margin-bottom:9px;font-size:12px;font-weight:700;color:#d9e8f5}.manuscript-editor{width:100%;min-height:560px;box-sizing:border-box;resize:vertical;background:#071421;border:1px solid #355268;border-radius:8px;padding:18px;color:#e2edf6;font:14px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace}.editor-tip{margin-top:10px;line-height:1.6}.studio footer{max-width:900px;margin-top:25px;color:#7890a5;font-size:11px;line-height:1.7}@media(max-width:650px){.studio{padding:0 20px 40px}.intro{padding-top:45px}.fields{grid-template-columns:1fr}.builder,.result{padding:19px}.result-head{align-items:flex-start;flex-direction:column}.actions{width:100%}}
     `}</style>
   </main>;
 }
