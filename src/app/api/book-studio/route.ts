@@ -16,9 +16,11 @@ export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   const throttle = await rateLimit(request, "book-studio", 3, 60 * 60 * 1000);
   if (!throttle.allowed) return NextResponse.json({ error: "You have reached the book-generation limit. Please try again later." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
+  let draftInput: { idea: string; title?: string; genre?: string; language?: string; tone?: string; length?: string } = { idea: "" };
   try {
     const body = await request.json();
     const { idea, title, genre, language, tone, length } = body;
+    if (typeof idea === "string") draftInput = { idea, title, genre, language, tone, length };
     if (typeof idea !== "string" || idea.trim().length < 30 || idea.length > 12000) return NextResponse.json({ error: "Please provide a book overview between 30 and 12,000 characters." }, { status: 400 });
     const key = process.env.OPENAI_API_KEY;
     if (!key) return NextResponse.json({ manuscript: buildFreeDraft({ idea, title, genre, language, tone, length }), mode: "free-template" });
@@ -48,6 +50,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     console.error("[book-studio] Falling back to free framework", { reason: error instanceof Error ? error.name : "unknown" });
-    return NextResponse.json({ manuscript: buildFreeDraft({ idea: typeof idea === "string" ? idea : "", title, genre, language, tone, length }), mode: "free-template", notice: timedOut ? "AI writing timed out. A free editable framework was created instead." : "AI writing is unavailable. A free editable framework was created instead." });
+    return NextResponse.json({ manuscript: buildFreeDraft(draftInput), mode: "free-template", notice: timedOut ? "AI writing timed out. A free editable framework was created instead." : "AI writing is unavailable. A free editable framework was created instead." });
   }
 }
