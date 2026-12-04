@@ -127,7 +127,7 @@ export default function BookStudioPage() {
       setError("Your browser blocked the print window. Allow pop-ups for this site, then try again.");
       return;
     }
-    const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character] || character);
+    const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title || "Book manuscript")}</title><style>body{font:11pt/1.65 Georgia,serif;color:#17212b;max-width:760px;margin:40px auto;padding:0 24px}h1{font-size:25pt}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.65 Georgia,serif} @page{size:A4;margin:22mm} @media print{body{margin:0;max-width:none;padding:0}}</style></head><body><h1>${escapeHtml(title || "Book manuscript")}</h1><pre>${escapeHtml(result)}</pre><script>window.onload=()=>window.print()<\/script></body></html>`);
     popup.document.close();
   }
