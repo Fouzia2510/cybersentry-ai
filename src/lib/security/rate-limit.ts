@@ -58,7 +58,7 @@ function memoryRateLimit(bucketKey: string, limit: number, windowMs: number): Ra
   };
 }
 
-/** Shared Upstash enforcement; configured failures fail closed. */
+/** Prefer shared Upstash enforcement; fall back to bounded per-instance memory limits on Redis failure so protected routes remain available. */
 export async function rateLimit(
   request: Request,
   key: string,
