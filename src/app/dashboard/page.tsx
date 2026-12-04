@@ -834,7 +834,7 @@ export default function Home() {
                 <div className="scan-result">
                   <div className="scan-result-heading">
                     <div>
-                      <span className="eyebrow">LATEST ASSESSMENT</span>
+                      <span className="eyebrow">{isPlatformScanHost(scanResult.domain) ? "PLATFORM SELF-SCAN · LATEST ASSESSMENT" : "CUSTOMER DOMAIN · LATEST ASSESSMENT"}</span>
                       <h4>{scanResult.domain}</h4>
                       <p>Checked {new Date(scanResult.created_at).toLocaleString()} · HTTP {scanResult.http_status ?? "—"} · {scanResult.tls_protocol ?? "TLS details unavailable"}</p>
                     </div>
