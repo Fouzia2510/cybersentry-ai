@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/security/rate-limit";
 import { NextResponse } from "next/server";
 import { auditVerifiedWebsite } from "@/lib/security/site-audit";
 import { getAccessToken, getAuthenticatedUser, isSameOriginRequest, supabaseUserRequest } from "@/lib/supabase-rest";
@@ -7,6 +8,23 @@ const PLATFORM_HOST = "cybersentry-ai-fouzia2510.netlify.app";
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+
+  // Self-scans perform outbound DNS/TLS work and write a report. Keep them
+  // behind the same abuse controls as customer-domain scans.
+  const throttle = await rateLimit(request, "platform-scans", 2, 600000);
+  if (throttle.backend === "unavailable") {
+    return NextResponse.json(
+      { error: "Rate-limit protection is temporarily unavailable. Please retry shortly." },
+      { status: 503, headers: { "Retry-After": String(throttle.resetSeconds) } },
+    );
+  }
+  if (!throttle.allowed) {
+    return NextResponse.json(
+      { error: "Too many platform scans. Please wait before scanning again." },
+      { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } },
+    );
+  }
+
   const accessToken = await getAccessToken();
   if (!accessToken) return NextResponse.json({ error: "Sign in is required." }, { status: 401 });
   try {
@@ -18,7 +36,7 @@ export async function POST(request: Request) {
     const requestHost = forwardedHost || request.headers.get("host") || new URL(request.url).host;
     const requestHostname = new URL(`https://${requestHost}`).hostname.toLowerCase();
     const isPlatformProduction = requestHostname === PLATFORM_HOST;
-    const isPlatformPreview = /^deploy-preview-\d+--cybersentry-ai-fouzia2510\.netlify\.app$/.test(requestHostname);
+    const isPlatformPreview = /^deploy-preview-\\d+--cybersentry-ai-fouzia2510\\.netlify\\.app$/.test(requestHostname);
     if (!isPlatformProduction && !isPlatformPreview) {
       return NextResponse.json({ error: "Platform self-scan is only available on the CyberSentryAI production site and its Netlify deploy previews." }, { status: 400 });
     }
