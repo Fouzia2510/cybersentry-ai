@@ -26,6 +26,9 @@ export default function Home() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [platformScanning, setPlatformScanning] = useState(false);
+  const [publicScanDomain, setPublicScanDomain] = useState("");
+  const [publicScanning, setPublicScanning] = useState(false);
+  const [publicScanMessage, setPublicScanMessage] = useState("");
   const [platformScanMessage, setPlatformScanMessage] = useState("");
   const [scanMessage, setScanMessage] = useState("");
   const [selectedScanDomain, setSelectedScanDomain] = useState("");
@@ -165,6 +168,51 @@ export default function Home() {
       setPlatformScanMessage(error instanceof Error ? error.message : "Could not reach the platform scan service.");
     } finally {
       setPlatformScanning(false);
+    }
+  }
+
+  async function startPublicScan() {
+    if (!publicScanDomain.trim()) {
+      setPublicScanMessage("Enter a public website domain to assess.");
+      return;
+    }
+    setPublicScanning(true);
+    setPublicScanMessage("Running a one-time passive HTTPS assessment...");
+    try {
+      const response = await fetch("/api/public-scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ domain: publicScanDomain }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setPublicScanMessage(result.error || "Public website assessment could not be completed.");
+        return;
+      }
+      const audit = result.scan;
+      const scan: ScanRecord = {
+        id: `public-${audit.checkedAt}`,
+        domain: audit.domain,
+        score: audit.score,
+        status: "completed",
+        findings: audit.findings,
+        checks: audit.checks,
+        checksEvaluated: audit.checksEvaluated,
+        checksPassed: audit.checksPassed,
+        checksFailed: audit.checksFailed,
+        checksNotApplicable: audit.checksNotApplicable,
+        summary: audit.summary,
+        http_status: audit.httpStatus,
+        tls_protocol: audit.tlsProtocol,
+        created_at: audit.checkedAt,
+      };
+      setScanResult(scan);
+      setPublicScanMessage("Public website assessment completed. This one-time result is not saved to scan history.");
+    } catch {
+      setPublicScanMessage("Could not reach the public scan service. Please try again.");
+    } finally {
+      setPublicScanning(false);
     }
   }
 
@@ -697,7 +745,7 @@ export default function Home() {
                 <div>
                   <div className="eyebrow">WEBSITE SECURITY</div>
                   <h3>Website security assessment</h3>
-                  <p>Run passive HTTPS configuration checks on a domain whose ownership you have verified.</p>
+                  <p>Run a one-time public website check or a saved assessment for a domain whose ownership you have verified.</p>
                 </div>
                 <div className="scanner-symbol">⌕</div>
               </div>
@@ -712,7 +760,36 @@ export default function Home() {
                 </button>
               </div>
               {platformScanMessage && <div className="scan-message" role="status">{platformScanMessage}</div>}
-              <p className="domain-note">Platform self-scan is restricted to this CyberSentryAI Netlify hostname. Other websites still require DNS ownership verification.</p>
+              <p className="domain-note">Platform self-scan is restricted to this CyberSentryAI Netlify hostname. Public quick scans are available below without ownership verification; saved customer monitoring still requires DNS verification.</p>
+
+              <div className="content-panel">
+                <div className="panel-title">
+                  <div>
+                    <h3>Public website quick scan</h3>
+                    <p>Assess any reachable public HTTPS homepage without DNS ownership verification.</p>
+                  </div>
+                  <span className="severity info">Passive only</span>
+                </div>
+                <div className="scan-form">
+                  <div className="url-input-wrap">
+                    <span>◎</span>
+                    <input
+                      aria-label="Public website domain"
+                      value={publicScanDomain}
+                      onChange={(event) => setPublicScanDomain(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === "Enter") void startPublicScan(); }}
+                      placeholder="Enter a public domain, e.g. example.org"
+                      autoComplete="url"
+                      maxLength={253}
+                    />
+                  </div>
+                  <button className="scan-button" onClick={startPublicScan} disabled={publicScanning || !publicScanDomain.trim()}>
+                    {publicScanning ? "Assessing website..." : "Run public scan →"}
+                  </button>
+                </div>
+                {publicScanMessage && <div className="scan-message" role="status">{publicScanMessage}</div>}
+                <p className="domain-note">Sign-in required · 3 scans per 10 minutes · No crawling, port scanning, login attempts or exploitation. Public quick-scan results are temporary and are not stored in your reports.</p>
+              </div>
 
               <div className="scan-form">
                 <div className="url-input-wrap">
@@ -742,7 +819,7 @@ export default function Home() {
               {!domains.some((domain) => domain.verificationStatus === "verified") && (
                 <div className="scan-disclaimer">
                   <span>ⓘ</span>
-                  Verify ownership of your domain in Domain Management to enable scanning.
+                  For saved reports and customer monitoring, verify domain ownership in Domain Management. Public quick scans are available above.
                   <button type="button" onClick={() => setActive("Domain Management")}>Manage domains →</button>
                 </div>
               )}
