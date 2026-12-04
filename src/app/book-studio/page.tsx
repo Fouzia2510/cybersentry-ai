@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export default function BookStudioPage() {
   const [idea, setIdea] = useState("");
@@ -16,7 +16,42 @@ export default function BookStudioPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [saveState, setSaveState] = useState("Checking local drafts…");
   const words = useMemo(() => result.trim() ? result.trim().split(/\s+/).length : 0, [result]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("cybersentry-book-studio-draft-v1");
+      if (saved) {
+        const draft = JSON.parse(saved) as { idea?: string; title?: string; genre?: string; language?: string; tone?: string; length?: string; result?: string; mode?: "ai" | "free-template" | "" };
+        setIdea(draft.idea || "");
+        setTitle(draft.title || "");
+        setGenre(draft.genre || "Non-fiction");
+        setLanguage(draft.language || "English");
+        setTone(draft.tone || "Engaging and clear");
+        setLength(draft.length || "Short book (8–12 chapters)");
+        setResult(draft.result || "");
+        setMode(draft.mode || "");
+        setSaveState("Previous draft restored from this browser");
+      } else {
+        setSaveState("Your work will be saved automatically in this browser");
+      }
+    } catch {
+      setSaveState("Local draft could not be restored in this browser");
+    }
+    setRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      localStorage.setItem("cybersentry-book-studio-draft-v1", JSON.stringify({ idea, title, genre, language, tone, length, result, mode }));
+      setSaveState("Saved on this device");
+    } catch {
+      setSaveState("Browser storage is full or unavailable — download a backup");
+    }
+  }, [restored, idea, title, genre, language, tone, length, result, mode]);
 
   async function createBook(e: React.FormEvent) {
     e.preventDefault();
@@ -55,10 +90,10 @@ export default function BookStudioPage() {
       <small>Your content is sent to the writing endpoint to create the draft. Use only material you own or have permission to use.</small>
     </form>
     {error && <p className="error" role="alert">{error}</p>}
-    {result && <section className="result"><div className="result-head"><div><h2>Your manuscript workspace</h2><p>{words.toLocaleString()} words · Editable draft</p></div><div className="actions"><button type="button" onClick={copyDraft}>{copied ? "Copied ✓" : "Copy"}</button><button type="button" onClick={downloadDraft}>Download .md</button></div></div>
+    {result && <section className="result"><div className="result-head"><div><h2>Your manuscript workspace</h2><p>{words.toLocaleString()} words · Editable draft · {saveState}</p></div><div className="actions"><button type="button" onClick={copyDraft}>{copied ? "Copied ✓" : "Copy"}</button><button type="button" onClick={downloadDraft}>Download .md</button></div></div>
       <div className="mode-note">{mode === "ai" ? "AI first draft" : "Free structured framework"} · {notice}</div>
       <label className="editor-label" htmlFor="manuscript-editor">Edit your manuscript</label><textarea id="manuscript-editor" className="manuscript-editor" value={result} onChange={e=>setResult(e.target.value)} spellCheck />
-      <p className="editor-tip">Changes stay in this page while it remains open. Download your draft to keep a copy.</p>
+      <p className="editor-tip">{saveState}. Local drafts stay in this browser on this device; they are not synced to an account or cloud. Download a backup before clearing browser data.</p>
     </section>}
     <footer>Book Studio is a separate creative workspace. It does not access CyberSentryAI security scans, domains or reports. Review facts, sources, permissions and originality before publishing.</footer>
     <style jsx>{`
