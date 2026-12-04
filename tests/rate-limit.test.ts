@@ -63,49 +63,53 @@ test("uses the shared Redis backend when configured", async () => {
   }
 });
 
-test("fails closed when configured Redis is unavailable", async () => {
+test("falls back to memory when configured Redis is unavailable", async () => {
   const originalFetch = globalThis.fetch;
   process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
   process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
   globalThis.fetch = async () => { throw new Error("network unavailable"); };
   try {
-    const result = await rateLimit(request(), "redis-outage-test", 3, 60_000);
-    assert.equal(result.backend, "unavailable");
-    assert.equal(result.allowed, false);
+    const req = request({ "x-nf-client-connection-ip": "198.51.100.41" });
+    const result = await rateLimit(req, "redis-outage-test", 1, 60_000);
+    assert.equal(result.backend, "memory");
+    assert.equal(result.allowed, true);
+    const blocked = await rateLimit(req, "redis-outage-test", 1, 60_000);
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.backend, "memory");
   } finally {
     globalThis.fetch = originalFetch;
     clearRedisConfig();
   }
 });
 
-test("does not silently use memory when Redis configuration is incomplete", async () => {
+test("uses memory protection when Redis configuration is incomplete", async () => {
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
   process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
   try {
-    const result = await rateLimit(request(), "redis-config-test", 3, 60_000);
-    assert.equal(result.backend, "unavailable");
-    assert.equal(result.allowed, false);
+    const result = await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.42" }), "redis-config-test", 1, 60_000);
+    assert.equal(result.backend, "memory");
+    assert.equal(result.allowed, true);
   } finally {
     clearRedisConfig();
   }
 });
 
-test("fails closed on non-success Redis HTTP responses", async () => {
+test("falls back to memory on non-success Redis HTTP responses", async () => {
   const originalFetch = globalThis.fetch;
   process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
   process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
   globalThis.fetch = async () => new Response("server error", { status: 503 });
   try {
-    const result = await rateLimit(request(), "redis-http-error-test", 3, 60_000);
-    assert.equal(result.backend, "unavailable");
-    assert.equal(result.allowed, false);
+    const result = await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.43" }), "redis-http-error-test", 1, 60_000);
+    assert.equal(result.backend, "memory");
+    assert.equal(result.allowed, true);
   } finally {
     globalThis.fetch = originalFetch;
     clearRedisConfig();
   }
 });
 
-test("fails closed on malformed Redis counter payloads", async () => {
+test("falls back to memory on malformed Redis counter payloads", async () => {
   const originalFetch = globalThis.fetch;
   process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.test";
   process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
@@ -114,22 +118,22 @@ test("fails closed on malformed Redis counter payloads", async () => {
     headers: { "Content-Type": "application/json" },
   });
   try {
-    const result = await rateLimit(request(), "redis-malformed-test", 3, 60_000);
-    assert.equal(result.backend, "unavailable");
-    assert.equal(result.allowed, false);
+    const result = await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.44" }), "redis-malformed-test", 1, 60_000);
+    assert.equal(result.backend, "memory");
+    assert.equal(result.allowed, true);
   } finally {
     globalThis.fetch = originalFetch;
     clearRedisConfig();
   }
 });
 
-test("rejects Redis URLs that are not HTTPS", async () => {
+test("uses memory protection when Redis URL is not HTTPS", async () => {
   process.env.UPSTASH_REDIS_REST_URL = "http://redis.example.test";
   process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
   try {
-    const result = await rateLimit(request(), "redis-insecure-url-test", 3, 60_000);
-    assert.equal(result.backend, "unavailable");
-    assert.equal(result.allowed, false);
+    const result = await rateLimit(request({ "x-nf-client-connection-ip": "198.51.100.45" }), "redis-insecure-url-test", 1, 60_000);
+    assert.equal(result.backend, "memory");
+    assert.equal(result.allowed, true);
   } finally {
     clearRedisConfig();
   }

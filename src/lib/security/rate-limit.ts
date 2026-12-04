@@ -58,7 +58,7 @@ function memoryRateLimit(bucketKey: string, limit: number, windowMs: number): Ra
   };
 }
 
-/** Shared Upstash enforcement; configured failures fail closed. */
+/** Prefer shared Upstash enforcement; fall back to bounded per-instance memory limits on Redis failure so protected routes remain available. */
 export async function rateLimit(
   request: Request,
   key: string,
@@ -72,8 +72,8 @@ export async function rateLimit(
 
   if (!hasRedisConfig) return memoryRateLimit(bucketKey, limit, windowMs);
   if (!redisUrl || !redisToken) {
-    console.warn("[rate-limit] Redis configuration incomplete (URL/token missing).");
-    return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+    console.warn("[rate-limit] Redis configuration incomplete; using per-instance memory protection.");
+    return memoryRateLimit(bucketKey, limit, windowMs);
   }
 
   let parsedUrl: URL;
@@ -81,11 +81,11 @@ export async function rateLimit(
     parsedUrl = new URL(redisUrl);
     if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash) {
       console.warn("[rate-limit] Redis URL rejected: expected clean HTTPS REST endpoint.");
-      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+      return memoryRateLimit(bucketKey, limit, windowMs);
     }
   } catch {
     console.warn("[rate-limit] Redis URL rejected: invalid URL format.");
-    return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+    return memoryRateLimit(bucketKey, limit, windowMs);
   }
 
   try {
@@ -98,23 +98,23 @@ export async function rateLimit(
     });
     if (!response.ok) {
       console.warn(`[rate-limit] Redis REST returned HTTP ${response.status}.`);
-      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+      return memoryRateLimit(bucketKey, limit, windowMs);
     }
     const payload = await response.json() as { result?: unknown; error?: string };
     if (payload.error || !Array.isArray(payload.result)) {
       console.warn("[rate-limit] Redis REST returned an unexpected payload.");
-      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+      return memoryRateLimit(bucketKey, limit, windowMs);
     }
     const [count, ttl] = payload.result;
     if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1
       || typeof ttl !== "number" || !Number.isFinite(ttl) || ttl < 0) {
       console.warn("[rate-limit] Redis REST counters failed validation.");
-      return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+      return memoryRateLimit(bucketKey, limit, windowMs);
     }
     return { allowed: count <= limit, remaining: Math.max(0, limit - count),
       resetSeconds: Math.max(1, Math.ceil(ttl / 1000)), backend: "redis" };
   } catch (error) {
     console.warn("[rate-limit] Redis REST request failed:", error instanceof Error ? error.name : "unknown error");
-    return { allowed: false, remaining: 0, resetSeconds: 30, backend: "unavailable" };
+    return memoryRateLimit(bucketKey, limit, windowMs);
   }
 }
