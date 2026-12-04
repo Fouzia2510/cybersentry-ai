@@ -9,7 +9,7 @@ export default function HomeAssistant() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { role: "assistant", content: "Hi! I’m the CyberSentryAI assistant. Ask me about domain verification, HTTPS, TLS, security headers or your reports." },
+    { role: "assistant", content: "Hi! I’m your CyberSentryAI security guide. I can help with Domain Management and DNS TXT verification, Website Scanner findings, HTTPS/TLS, security headers, vulnerabilities and Security Reports. What would you like to work on?" },
   ]);
 
   async function send() {
@@ -30,7 +30,7 @@ export default function HomeAssistant() {
     {open && <section className="cs-chat-panel" aria-label="CyberSentryAI assistant">
       <header><span><b>◈ CyberSentryAI Assistant</b><small>Security guidance · Defensive use only</small></span><button onClick={() => setOpen(false)} aria-label="Close chat">×</button></header>
       <div className="cs-chat-messages">{messages.map((m, i) => <p key={i} className={m.role}>{m.content}</p>)}{busy && <p className="assistant">Thinking…</p>}</div>
-      <form onSubmit={e => { e.preventDefault(); void send(); }}><input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask a security question…" aria-label="Your message"/><button disabled={busy || !input.trim()}>Send</button></form>
+      <form onSubmit={e => { e.preventDefault(); void send(); }}><input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about domain verification, scans, reports…" aria-label="Your message"/><button disabled={busy || !input.trim()}>Send</button></form>
     </section>}
     <button className="cs-chat-launch" onClick={() => setOpen(v => !v)} aria-expanded={open}>◈ <span>{open ? "Close" : "Ask AI"}</span></button>
     <style jsx>{`
