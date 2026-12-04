@@ -37,7 +37,8 @@ export async function POST(request: NextRequest) {
       let upstream: { error?: { type?: string; code?: string } } = {};
       try { upstream = await response.json(); } catch { /* Ignore provider body. */ }
       console.error("[site-assistant] Provider failure", { status: response.status, code: upstream.error?.code || "unknown" });
-      if (response.status === 429 && upstream.error?.code === "insufficient_quota") return NextResponse.json({ reply: freeReply(latestUser?.content || ""), mode: "free-guide", notice: "AI quota unavailable; answering with the free help guide." });
+      const quotaUnavailable = response.status === 429 && [upstream.error?.code, upstream.error?.type].some((value) => value === "insufficient_quota" || value === "credit_balance_exhausted" || value === "billing_hard_limit_reached");
+      if (quotaUnavailable) return NextResponse.json({ reply: freeReply(latestUser?.content || ""), mode: "free-guide", notice: "AI quota unavailable; answering with the free help guide." });
       return NextResponse.json({ error: "The assistant is temporarily unavailable. Please retry." }, { status: 503 });
     }
     const data = await response.json();
