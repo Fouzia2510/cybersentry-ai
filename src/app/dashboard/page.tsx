@@ -113,7 +113,9 @@ export default function Home() {
         ...(platformResponse.ok ? (platformResult.scans || []).map((scan: ScanRecord) => ({ ...scan, status: "completed" })) : []),
       ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
       setScans(combined);
-      if (combined[0]) setScanResult(combined[0]);
+      const latestCustomerScan = combined.find((scan: ScanRecord) => !isPlatformScanHost(scan.domain));
+      if (latestCustomerScan) setScanResult(latestCustomerScan);
+      else if (combined[0]) setScanResult(combined[0]);
     } catch {
       setScanHistoryError("Could not reach the scan history service.");
     }
@@ -726,7 +728,7 @@ export default function Home() {
 
           {active === "Overview" && scans.length > 0 && (() => {
             const latestByDomain = new Map<string, ScanRecord>();
-            for (const scan of scans) if (!latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
+            for (const scan of scans) if (!isPlatformScanHost(scan.domain) && !latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
             const alerts = Array.from(latestByDomain.values()).flatMap((latest) => {
               const previous = scans.filter((s) => s.domain === latest.domain && s.id !== latest.id && Date.parse(s.created_at) < Date.parse(latest.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];
               if (!previous) return [];
@@ -832,7 +834,7 @@ export default function Home() {
                 <div className="scan-result">
                   <div className="scan-result-heading">
                     <div>
-                      <span className="eyebrow">LATEST ASSESSMENT</span>
+                      <span className="eyebrow">{isPlatformScanHost(scanResult.domain) ? "PLATFORM SELF-SCAN · LATEST ASSESSMENT" : "CUSTOMER DOMAIN · LATEST ASSESSMENT"}</span>
                       <h4>{scanResult.domain}</h4>
                       <p>Checked {new Date(scanResult.created_at).toLocaleString()} · HTTP {scanResult.http_status ?? "—"} · {scanResult.tls_protocol ?? "TLS details unavailable"}</p>
                     </div>
@@ -894,7 +896,7 @@ export default function Home() {
             <section className="content-panel report-panel">
               <div className="panel-title"><div><h3>Threat Intelligence</h3><p>Local intelligence derived only from your completed security assessments</p></div><button onClick={refreshScans}>↻ Refresh</button></div>
               {scanHistoryError && <p className="domain-error" role="alert">{scanHistoryError}</p>}
-              {scans.length === 0 ? <p className="domain-empty">No assessment data yet. Run a passive scan to populate this intelligence workspace. External threat feeds are not connected.</p> : (() => {
+              {scans.filter((scan) => !isPlatformScanHost(scan.domain)).length === 0 ? <p className="domain-empty">No customer-domain assessment data yet. Run a verified customer-domain scan to populate this intelligence workspace. Platform self-scan data is excluded. External threat feeds are not connected.</p> : (() => {
                 const latestByDomain = new Map<string, ScanRecord>();
                 for (const scan of scans) if (!latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
                 const items = Array.from(latestByDomain.values()).flatMap((scan) => (scan.findings || []).map((finding) => ({ ...finding, domain: scan.domain, date: scan.created_at }))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
@@ -939,7 +941,7 @@ export default function Home() {
                 </button>
               </div>
 
-              {scans.length === 0 ? (
+              {scans.filter((scan) => !isPlatformScanHost(scan.domain)).length === 0 ? (
                 <div className="empty-activity">
                   <span className="empty-activity-icon">✓</span>
                   <strong>No verified security activity yet</strong>
@@ -947,7 +949,7 @@ export default function Home() {
                 </div>
               ) : (
                 <div className="report-list activity-list">
-                  {scans.slice(0, 5).map((scan) => (
+                  {scans.filter((scan) => !isPlatformScanHost(scan.domain)).slice(0, 5).map((scan) => (
                     <button className="report-row" key={scan.id} onClick={() => { setScanResult(scan); setSelectedScanDomain(scan.domain); setActive("Website Scanner"); }}>
                       <span><strong>{scan.domain}</strong><small>{new Date(scan.created_at).toLocaleString()} · {scan.findings?.length ?? 0} findings</small></span>
                       <span className="report-score">{scan.score}/100</span>
@@ -984,7 +986,7 @@ export default function Home() {
 
               <button
                 className="ai-button"
-                onClick={() => { setSelectedReport(scans[0] || null); setActive("Security Reports"); }}
+                onClick={() => { setSelectedReport(scans.find((scan) => !isPlatformScanHost(scan.domain)) || scans[0] || null); setActive("Security Reports"); }}
               >
                 Analyze latest report →
               </button>
