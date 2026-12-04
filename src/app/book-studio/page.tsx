@@ -21,7 +21,7 @@ export default function BookStudioPage() {
   const [restored, setRestored] = useState(false);
   const [saveState, setSaveState] = useState("Checking local drafts…");
   const editorRef = useRef<HTMLTextAreaElement>(null);
-  const chapters = useMemo(() => Array.from(result.matchAll(/^#{1,2}\\s+(Chapter\\s+\\d+\\s*[:—-].+)$/gim), (match) => match[1].trim()), [result]);
+  const chapters = useMemo(() => Array.from(result.matchAll(/^#{1,2}\s+(Chapter\s+\d+\s*[:—-].+)$/gim), (match) => match[1].trim()), [result]);
   const words = useMemo(() => result.trim() ? result.trim().split(/\s+/).length : 0, [result]);
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export default function BookStudioPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Chapter writing is unavailable.");
       const chapter = typeof data.manuscript === "string" ? data.manuscript : "";
-      setResult(current => current.trim() ? current.trimEnd() + "\\n\\n---\\n\\n" + chapter : chapter);
+      setResult(current => current.trim() ? current.trimEnd() + "\n\n---\n\n" + chapter : chapter);
       setMode(data.mode === "ai" ? "ai" : "free-template");
       setNotice(data.notice || (data.mode === "ai" ? "A full chapter draft was generated. Review and edit it before publication." : "AI quota unavailable: a chapter writing scaffold was added, not finished prose."));
       setChapterNumber(n => Math.min(24, n + 1));
@@ -100,14 +100,14 @@ export default function BookStudioPage() {
   }
 
   function refreshContents() {
-    const headings = Array.from(result.matchAll(/^#{1,2}\\s+(Chapter\\s+\\d+\\s*[:—-].+)$/gim), (match) => match[1].trim());
+    const headings = Array.from(result.matchAll(/^#{1,2}\s+(Chapter\s+\d+\s*[:—-].+)$/gim), (match) => match[1].trim());
     if (!headings.length) {
       setNotice("Add chapter headings such as “# Chapter 1: Introduction” to build the contents list.");
       return;
     }
-    const contents = "## Table of Contents\\n\\n" + headings.map((heading, index) => `${index + 1}. ${heading.replace(/^Chapter\\s+\\d+\\s*[:—-]\\s*/i, "")}`).join("\\n");
-    const withoutContents = result.replace(/^## Table of Contents\\r?\\n[\\s\\S]*?(?=\\n##?\\s|$)\\n*/im, "").trimStart();
-    setResult(contents + "\\n\\n" + withoutContents);
+    const contents = "## Table of Contents\n\n" + headings.map((heading, index) => `${index + 1}. ${heading.replace(/^Chapter\s+\d+\s*[:—-]\s*/i, "")}`).join("\n");
+    const withoutContents = result.replace(/^## Table of Contents\r?\n[\s\S]*?(?=\n##?\s|$)\n*/im, "").trimStart();
+    setResult(contents + "\n\n" + withoutContents);
     setNotice("Table of contents refreshed from your chapter headings.");
   }
 
@@ -118,7 +118,7 @@ export default function BookStudioPage() {
     if (position < 0) return;
     editor.focus();
     editor.setSelectionRange(position, position + heading.length);
-    editor.scrollTop = Math.max(0, editor.value.slice(0, position).split("\\n").length * 22 - 100);
+    editor.scrollTop = Math.max(0, editor.value.slice(0, position).split("\n").length * 22 - 100);
   }
 
   function exportPdf() {
