@@ -21,36 +21,41 @@ export default function BookStudioPage() {
   const words = useMemo(() => result.trim() ? result.trim().split(/\s+/).length : 0, [result]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("cybersentry-book-studio-draft-v1");
-      if (saved) {
-        const draft = JSON.parse(saved) as { idea?: string; title?: string; genre?: string; language?: string; tone?: string; length?: string; result?: string; mode?: "ai" | "free-template" | "" };
-        setIdea(draft.idea || "");
-        setTitle(draft.title || "");
-        setGenre(draft.genre || "Non-fiction");
-        setLanguage(draft.language || "English");
-        setTone(draft.tone || "Engaging and clear");
-        setLength(draft.length || "Short book (8–12 chapters)");
-        setResult(draft.result || "");
-        setMode(draft.mode || "");
-        setSaveState("Previous draft restored from this browser");
-      } else {
-        setSaveState("Your work will be saved automatically in this browser");
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = localStorage.getItem("cybersentry-book-studio-draft-v1");
+        if (saved) {
+          const draft = JSON.parse(saved) as { idea?: string; title?: string; genre?: string; language?: string; tone?: string; length?: string; result?: string; mode?: "ai" | "free-template" | "" };
+          setIdea(draft.idea || "");
+          setTitle(draft.title || "");
+          setGenre(draft.genre || "Non-fiction");
+          setLanguage(draft.language || "English");
+          setTone(draft.tone || "Engaging and clear");
+          setLength(draft.length || "Short book (8–12 chapters)");
+          setResult(draft.result || "");
+          setMode(draft.mode || "");
+          setSaveState("Previous draft restored from this browser");
+        } else {
+          setSaveState("Your work will be saved automatically in this browser");
+        }
+      } catch {
+        setSaveState("Local draft could not be restored in this browser");
       }
-    } catch {
-      setSaveState("Local draft could not be restored in this browser");
-    }
-    setRestored(true);
+      setRestored(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     if (!restored) return;
-    try {
-      localStorage.setItem("cybersentry-book-studio-draft-v1", JSON.stringify({ idea, title, genre, language, tone, length, result, mode }));
-      setSaveState("Saved on this device");
-    } catch {
-      setSaveState("Browser storage is full or unavailable — download a backup");
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem("cybersentry-book-studio-draft-v1", JSON.stringify({ idea, title, genre, language, tone, length, result, mode }));
+      } catch {
+        setSaveState("Browser storage is full or unavailable — download a backup");
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [restored, idea, title, genre, language, tone, length, result, mode]);
 
   async function createBook(e: React.FormEvent) {
