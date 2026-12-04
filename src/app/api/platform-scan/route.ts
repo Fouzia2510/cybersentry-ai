@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { auditVerifiedWebsite } from "@/lib/security/site-audit";
 import { getAccessToken, getAuthenticatedUser, isSameOriginRequest, supabaseUserRequest } from "@/lib/supabase-rest";
 
-
 const PLATFORM_HOST = "cybersentry-ai-fouzia2510.netlify.app";
 
 export async function POST(request: Request) {
@@ -36,7 +35,7 @@ export async function POST(request: Request) {
     const requestHost = forwardedHost || request.headers.get("host") || new URL(request.url).host;
     const requestHostname = new URL(`https://${requestHost}`).hostname.toLowerCase();
     const isPlatformProduction = requestHostname === PLATFORM_HOST;
-    const isPlatformPreview = /^deploy-preview-\\d+--cybersentry-ai-fouzia2510\\.netlify\\.app$/.test(requestHostname);
+    const isPlatformPreview = /^deploy-preview-\d+--cybersentry-ai-fouzia2510\.netlify\.app$/.test(requestHostname);
     if (!isPlatformProduction && !isPlatformPreview) {
       return NextResponse.json({ error: "Platform self-scan is only available on the CyberSentryAI production site and its Netlify deploy previews." }, { status: 400 });
     }
