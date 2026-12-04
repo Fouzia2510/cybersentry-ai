@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     if (!response.ok) {
       let upstream: { error?: { type?: string; code?: string } } = {};
       try { upstream = await response.json(); } catch { /* Ignore provider body. */ }
-      const quota = response.status === 429 && (upstream.error?.code === "insufficient_quota" || upstream.error?.type === "insufficient_quota");
+      const quota = response.status === 429 && [upstream.error?.code, upstream.error?.type].some((value) => value === "insufficient_quota" || value === "credit_balance_exhausted" || value === "billing_hard_limit_reached");
       if (quota) return NextResponse.json({ manuscript: buildFreeDraft({ idea, title, genre, language, tone, length }), mode: "free-template", notice: "Paid AI quota is unavailable. A free editable manuscript framework was created instead." });
       console.error("[book-studio] Provider failure", { status: response.status, code: upstream.error?.code || "unknown" });
       return NextResponse.json({ error: response.status === 401 ? "AI credentials need administrator attention." : "AI writing is temporarily unavailable. Please retry later." }, { status: 503 });
