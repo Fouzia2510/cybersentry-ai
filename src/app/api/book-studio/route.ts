@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { idea, title, genre, language, tone, length } = body;
+    if (typeof idea !== "string" || idea.trim().length < 30 || idea.length > 12000) {
+      return NextResponse.json({ error: "Please provide a book overview between 30 and 12,000 characters." }, { status: 400 });
+    }
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) return NextResponse.json({ error: "Book Studio AI is not configured yet. The administrator must add OPENAI_API_KEY to the deployment environment." }, { status: 503 });
+    const prompt = [
+      "Create an original book manuscript draft based on the author's supplied concept. Preserve their intent, viewpoint, key ideas and requested audience. Do not invent personal experiences or present fabricated facts/research as verified. Where factual claims need sources, mark them [SOURCE NEEDED]. Do not imitate a living author or reproduce copyrighted books.",
+      `Working title: ${String(title || "Suggest a fitting title").slice(0,160)}`,
+      `Genre: ${String(genre || "Non-fiction").slice(0,80)}`,
+      `Language: ${String(language || "English").slice(0,40)}`,
+      `Style: ${String(tone || "Engaging and clear").slice(0,100)}`,
+      `Target size: ${String(length || "Short book").slice(0,100)}`,
+      "First provide a clear title, short positioning statement and table of contents. Then write a substantial, coherent first-draft manuscript with chapter headings and useful transitions. Stay faithful to the supplied concept; if the overview is too thin for a complete book, transparently mark areas needing author input rather than padding with repetition.",
+      "AUTHOR'S CONCEPT AND MATERIAL:\n" + idea.trim()
+    ].join("\n\n");
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-4o-mini", temperature: 0.7, max_tokens: 7000, messages: [{ role: "system", content: "You are a professional developmental editor and book ghostwriter. Write original, structured manuscripts and honor the author's brief." }, { role: "user", content: prompt }] }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) return NextResponse.json({ error: "The writing service is temporarily unavailable. Please try again." }, { status: 502 });
+    const data = await response.json();
+    const manuscript = data.choices?.[0]?.message?.content;
+    if (!manuscript) return NextResponse.json({ error: "No manuscript was returned. Please try again." }, { status: 502 });
+    return NextResponse.json({ manuscript });
+  } catch {
+    return NextResponse.json({ error: "Unable to create the manuscript right now." }, { status: 500 });
+  }
+}
