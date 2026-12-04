@@ -20,6 +20,7 @@ function freeReply(message: string) {
 }
 
 export async function POST(request: NextRequest) {
+  let latestUserContent = "";
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   const throttle = await rateLimit(request, "site-assistant", 20, 10 * 60 * 1000);
   if (!throttle.allowed) return NextResponse.json({ error: "Too many assistant messages. Please wait a few minutes and try again." }, { status: 429 });
@@ -32,14 +33,15 @@ export async function POST(request: NextRequest) {
       return !["user", "assistant"].includes(String(item.role)) || typeof item.content !== "string" || item.content.length > 3000;
     })) return NextResponse.json({ error: "Please send a valid message (maximum 3,000 characters)." }, { status: 400 });
     const latestUser = [...messages].reverse().find((m: { role: string }) => m.role === "user") as { content: string } | undefined;
-    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ reply: freeReply(latestUser?.content || ""), mode: "free-guide" });
+    latestUserContent = latestUser?.content || "";
+    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ reply: freeReply(latestUserContent), mode: "free-guide" });
     const response = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-4o-mini", temperature: 0.3, max_tokens: 500, messages: [{ role: "system", content: system }, ...messages] }), signal: AbortSignal.timeout(25000) });
     if (!response.ok) {
       let upstream: { error?: { type?: string; code?: string } } = {};
       try { upstream = await response.json(); } catch { /* Ignore provider body. */ }
       console.error("[site-assistant] Provider failure", { status: response.status, code: upstream.error?.code || "unknown" });
       const quotaUnavailable = response.status === 429 && [upstream.error?.code, upstream.error?.type].some((value) => value === "insufficient_quota" || value === "credit_balance_exhausted" || value === "billing_hard_limit_reached");
-      if (quotaUnavailable) return NextResponse.json({ reply: freeReply(latestUser?.content || ""), mode: "free-guide", notice: "AI quota unavailable; answering with the free help guide." });
+      if (quotaUnavailable) return NextResponse.json({ reply: freeReply(latestUserContent), mode: "free-guide", notice: "AI quota unavailable; answering with the free help guide." });
       return NextResponse.json({ reply: freeReply(latestUser?.content || ""), mode: "free-guide", notice: "AI service unavailable; answering with the built-in CyberSentryAI guide." });
     }
     const data = await response.json();
@@ -47,6 +49,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     console.error("[site-assistant] Falling back to built-in guide", { reason: error instanceof Error ? error.name : "unknown" });
-    return NextResponse.json({ reply: freeReply(""), mode: "free-guide", notice: timedOut ? "AI response timed out; the built-in help guide is available." : "AI service unavailable; answering with the built-in help guide." });
+    return NextResponse.json({ reply: freeReply(latestUserContent), mode: "free-guide", notice: timedOut ? "AI response timed out; the built-in help guide is available." : "AI service unavailable; answering with the built-in help guide." });
   }
 }
