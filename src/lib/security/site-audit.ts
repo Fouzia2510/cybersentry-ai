@@ -108,7 +108,7 @@ function requestSite(hostname: string, address: string, method: "HEAD" | "GET"):
       headers: {
         "User-Agent": "CyberSentryAI-SecurityAudit/1.0",
         Accept: "text/html,application/xhtml+xml",
-        ...(method === "GET" ? { Range: "bytes=0-0" } : {}),
+        // Read response headers only; the response is destroyed immediately below, so no body is downloaded.
       },
     }, (response) => {
       clearTimeout(deadline);
