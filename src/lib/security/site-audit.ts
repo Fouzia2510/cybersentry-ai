@@ -187,43 +187,66 @@ export async function auditVerifiedWebsite(hostname: string) {
   const findings: SecurityFinding[] = [];
   const headers = response.headers;
   const csp = typeof headers["content-security-policy"] === "string" ? headers["content-security-policy"] : "";
+  const hsts = typeof headers["strict-transport-security"] === "string" ? headers["strict-transport-security"].toLowerCase() : "";
+  const permissions = typeof headers["permissions-policy"] === "string" ? headers["permissions-policy"] : "";
+  const cacheControl = typeof headers["cache-control"] === "string" ? headers["cache-control"].toLowerCase() : "";
+  const setCookies = headers["set-cookie"];
+  const cookieValues = Array.isArray(setCookies) ? setCookies : setCookies ? [setCookies] : [];
+  const checks: Array<{ code: string; title: string; status: "pass" | "fail" | "info" | "not_applicable"; severity: FindingSeverity; deduction: number; evidence?: string; recommendation: string }> = [];
+  const record = (code: string, title: string, passed: boolean | null, severity: FindingSeverity, deduction: number, recommendation: string, evidence?: string) => {
+    checks.push({ code, title, status: passed === null ? "not_applicable" : passed ? "pass" : "fail", severity, deduction, recommendation, ...(evidence ? { evidence } : {}) });
+    if (passed === false) findings.push(finding(code, severity, title, "The homepage HTTPS response did not meet this security baseline check" + (evidence ? " (" + evidence + ")" : "") + ".", recommendation, deduction, evidence));
+  };
 
-  if (!hasHeader(headers, "strict-transport-security")) {
-    findings.push(finding("missing-hsts", "medium", "HTTP Strict Transport Security is missing", "The HTTPS response does not include a Strict-Transport-Security header.", "Configure HSTS with an appropriate max-age. Add includeSubDomains only after confirming all subdomains support HTTPS.", 10));
-  }
-  if (!csp) {
-    findings.push(finding("missing-csp", "medium", "Content Security Policy is missing", "No Content-Security-Policy header was observed on the homepage response.", "Deploy a tested Content Security Policy that restricts script, object, base, and frame sources.", 12));
-  }
-  if (!hasHeader(headers, "x-content-type-options")) {
-    findings.push(finding("missing-nosniff", "low", "MIME-sniffing protection is missing", "The response does not include X-Content-Type-Options.", "Set X-Content-Type-Options: nosniff.", 4));
-  }
-  if (!hasHeader(headers, "x-frame-options") && !/frame-ancestors/i.test(csp)) {
-    findings.push(finding("missing-frame-protection", "low", "Clickjacking protection is missing", "Neither X-Frame-Options nor a CSP frame-ancestors directive was observed.", "Set a suitable frame-ancestors CSP directive, or X-Frame-Options where legacy support is required.", 5));
-  }
-  if (!hasHeader(headers, "referrer-policy")) {
-    findings.push(finding("missing-referrer-policy", "low", "Referrer Policy is missing", "The response does not define how much referrer information browsers should send.", "Set Referrer-Policy: strict-origin-when-cross-origin or a stricter policy suitable for the application.", 3));
-  }
-  if (!hasHeader(headers, "permissions-policy")) {
-    findings.push(finding("missing-permissions-policy", "info", "Permissions Policy is not defined", "The response does not include a Permissions-Policy header.", "Explicitly disable browser capabilities that the site does not use, such as camera, microphone, and geolocation.", 1));
-  }
-  if (response.tlsProtocol && !["TLSv1.2", "TLSv1.3"].includes(response.tlsProtocol)) {
-    findings.push(finding("legacy-tls", "high", "Legacy TLS protocol observed", `The TLS connection negotiated ${response.tlsProtocol}.`, "Configure the web server to support TLS 1.2 or TLS 1.3 and disable obsolete protocol versions.", 20, response.tlsProtocol));
-  }
-  if (response.certificateValidTo) {
-    const expiry = Date.parse(response.certificateValidTo);
-    const daysRemaining = Math.floor((expiry - Date.now()) / 86_400_000);
-    if (Number.isFinite(expiry) && daysRemaining < 30) {
-      findings.push(finding("certificate-expiring", daysRemaining < 7 ? "high" : "medium", "TLS certificate is expiring soon", `The presented TLS certificate expires in approximately ${Math.max(0, daysRemaining)} days.`, "Renew the TLS certificate and verify automatic renewal is working.", daysRemaining < 7 ? 15 : 8, response.certificateValidTo));
-    }
-  }
+  // 21-point passive baseline. These checks inspect only the verified
+  // hostname's HTTPS response and TLS handshake; they do not crawl or exploit.
+  record("tls-modern", "Modern TLS protocol", response.tlsProtocol ? ["TLSv1.2", "TLSv1.3"].includes(response.tlsProtocol) : null, "high", 12, "Enable TLS 1.2 or TLS 1.3 and disable obsolete protocol versions.", response.tlsProtocol ?? undefined);
+  const expiry = response.certificateValidTo ? Date.parse(response.certificateValidTo) : Number.NaN;
+  const daysRemaining = Number.isFinite(expiry) ? Math.floor((expiry - Date.now()) / 86_400_000) : null;
+  record("certificate-validity", "TLS certificate validity", daysRemaining === null ? null : daysRemaining >= 30, "high", 12, "Renew the TLS certificate and confirm automated renewal is operating.", daysRemaining === null ? undefined : String(daysRemaining) + " days remaining");
+  record("hsts-present", "HSTS header", Boolean(hsts), "medium", 7, "Set Strict-Transport-Security with a suitable max-age.");
+  const maxAgeMatch = hsts.match(/(?:^|;)\s*max-age=(\d+)/);
+  const maxAge = maxAgeMatch ? Number(maxAgeMatch[1]) : null;
+  record("hsts-max-age", "HSTS max-age", maxAge === null ? false : maxAge >= 15_768_000, "medium", 5, "Set HSTS max-age to at least 15,768,000 seconds after confirming HTTPS works across the site.", maxAge === null ? "max-age missing" : "max-age=" + maxAge);
+  record("hsts-subdomains", "HSTS subdomain coverage", hsts ? /(?:^|;)\s*includesubdomains(?:;|$)/.test(hsts) : false, "low", 2, "Add includeSubDomains only after confirming every subdomain supports HTTPS.");
+  record("hsts-preload", "HSTS preload readiness", hsts ? /(?:^|;)\s*preload(?:;|$)/.test(hsts) : false, "info", 1, "Consider HSTS preload only after reviewing eligibility and operational impact.");
+  record("csp-present", "Content Security Policy", Boolean(csp), "medium", 8, "Deploy a tested Content-Security-Policy for the application.");
+  record("csp-default-src", "CSP default-src directive", csp ? /(?:^|;)\s*default-src\s+/i.test(csp) : false, "medium", 5, "Define a restrictive default-src directive and explicit resource directives.");
+  const unsafeCsp = csp.match(/(?:'unsafe-inline'|'unsafe-eval'|\*)/gi) ?? [];
+  record("csp-unsafe-sources", "CSP unsafe source review", csp ? unsafeCsp.length === 0 : false, "medium", 5, "Remove broad wildcard sources and avoid unsafe-inline/unsafe-eval; use nonces or hashes where needed.", unsafeCsp.length ? unsafeCsp.join(", ") : undefined);
+  record("csp-frame-ancestors", "CSP frame-ancestors", csp ? /(?:^|;)\s*frame-ancestors\s+/i.test(csp) : false, "low", 3, "Set frame-ancestors to 'none' or an explicit trusted-origin allowlist.");
+  record("nosniff", "MIME sniffing protection", hasHeader(headers, "x-content-type-options") && String(headers["x-content-type-options"]).toLowerCase() === "nosniff", "low", 3, "Set X-Content-Type-Options: nosniff.");
+  const referrer = typeof headers["referrer-policy"] === "string" ? headers["referrer-policy"].toLowerCase() : "";
+  record("referrer-policy", "Referrer Policy", Boolean(referrer) && !["unsafe-url", "no-referrer-when-downgrade"].includes(referrer), "low", 2, "Set Referrer-Policy: strict-origin-when-cross-origin or a stricter suitable policy.");
+  record("permissions-policy", "Permissions Policy", Boolean(permissions), "low", 2, "Disable browser capabilities the application does not require, such as camera, microphone and geolocation.");
+  record("coop", "Cross-Origin-Opener-Policy", hasHeader(headers, "cross-origin-opener-policy"), "low", 2, "Set an appropriate Cross-Origin-Opener-Policy, commonly same-origin.");
+  record("corp", "Cross-Origin-Resource-Policy", hasHeader(headers, "cross-origin-resource-policy"), "info", 1, "Set Cross-Origin-Resource-Policy where compatible with the resources served.");
+  record("coep", "Cross-Origin-Embedder-Policy", hasHeader(headers, "cross-origin-embedder-policy"), "info", 1, "Consider Cross-Origin-Embedder-Policy if the application requires cross-origin isolation.");
+  record("server-banner", "Server version disclosure", !hasHeader(headers, "server") || !/\d/.test(String(headers.server)), "info", 1, "Avoid exposing detailed server product and version information.", typeof headers.server === "string" ? headers.server : undefined);
+  record("powered-by", "Technology banner disclosure", !hasHeader(headers, "x-powered-by"), "low", 2, "Remove the X-Powered-By response header.");
+  const cookieAuditApplicable = cookieValues.length > 0;
+  const cookieFlagsOk = cookieValues.every((cookie) => /;\s*secure(?:;|$)/i.test(cookie) && /;\s*httponly(?:;|$)/i.test(cookie) && /;\s*samesite=(strict|lax)(?:;|$)/i.test(cookie));
+  record("cookie-flags", "Session cookie security flags", cookieAuditApplicable ? cookieFlagsOk : null, "high", 8, "Set Secure, HttpOnly and SameSite=Lax or Strict on session cookies.", cookieAuditApplicable && !cookieFlagsOk ? "One or more Set-Cookie values lack required flags" : undefined);
+  const isHtml = typeof headers["content-type"] === "string" && /text\/html/i.test(headers["content-type"]);
+  record("html-cache-policy", "HTML cache policy", isHtml ? (Boolean(cacheControl) && !/public/i.test(cacheControl)) : null, "low", 2, "Review HTML caching; use private/no-store for authenticated or sensitive pages.", cacheControl || undefined);
+  const cors = typeof headers["access-control-allow-origin"] === "string" ? headers["access-control-allow-origin"].trim() : "";
+  record("cors-wildcard", "Wildcard CORS policy", cors ? cors !== "*" : true, "medium", 5, "Avoid wildcard Access-Control-Allow-Origin on endpoints that handle user data or credentials.", cors || undefined);
 
   const score = Math.max(0, 100 - findings.reduce((total, item) => total + item.deduction, 0));
+  const passedChecks = checks.filter((item) => item.status === "pass").length;
+  const failedChecks = checks.filter((item) => item.status === "fail").length;
+  const notApplicableChecks = checks.filter((item) => item.status === "not_applicable").length;
   return {
     domain: hostname,
     checkedAt: new Date().toISOString(),
     httpStatus: response.statusCode,
     tlsProtocol: response.tlsProtocol,
     score,
+    checks,
+    checksEvaluated: checks.length,
+    checksPassed: passedChecks,
+    checksFailed: failedChecks,
+    checksNotApplicable: notApplicableChecks,
     findings,
     summary: {
       total: findings.length,
@@ -233,6 +256,6 @@ export async function auditVerifiedWebsite(hostname: string) {
       low: findings.filter((item) => item.severity === "low").length,
       info: findings.filter((item) => item.severity === "info").length,
     },
-    scope: "Passive HTTPS configuration checks for the verified domain homepage. No exploitation or intrusive testing is performed.",
+    scope: "21-point passive HTTPS configuration baseline for the verified domain homepage. Not a penetration test, application code audit, crawl, or guarantee that the website is vulnerability-free.",
   };
 }
