@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type ScanFinding = { code: string; severity: string; title: string; description: string; recommendation: string; evidence?: string };
-type ScanRecord = { id: string; domain: string; score: number; status: string; findings: ScanFinding[]; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
+type SecurityCheck = { code: string; title: string; status: "pass" | "fail" | "info" | "not_applicable"; severity: string; deduction: number; evidence?: string; recommendation: string };
+type ScanRecord = { id: string; domain: string; score: number; status: string; findings: ScanFinding[]; checks?: SecurityCheck[]; checksEvaluated?: number; checksPassed?: number; checksFailed?: number; checksNotApplicable?: number; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
+function isPlatformScanHost(domain: string) { return domain === "cybersentry-ai-fouzia2510.netlify.app" || /^deploy-preview-\d+--cybersentry-ai-fouzia2510\.netlify\.app$/i.test(domain); }
 
 const navigation = [
   { name: "Overview", icon: "◫" },
@@ -642,8 +644,8 @@ export default function Home() {
                 <span>SECURITY SCORE</span>
                 <span className="stat-icon blue">◈</span>
               </div>
-              <div className="stat-value">{scans[0] ? scans[0].score : "--"}<small>/100</small></div>
-              <div className="stat-footer">{scans[0] ? `Latest assessment · ${scans[0].domain}` : "Awaiting first verified scan"}</div>
+              <div className="stat-value">{scans.find((scan) => !isPlatformScanHost(scan.domain))?.score ?? "--"}<small>/100</small></div>
+              <div className="stat-footer">{scans.find((scan) => !isPlatformScanHost(scan.domain)) ? `Latest customer-domain assessment · ${scans.find((scan) => !isPlatformScanHost(scan.domain))?.domain}` : "Awaiting first verified customer-domain scan"}</div>
             </article>
 
             <article className="stat-card">
@@ -660,8 +662,8 @@ export default function Home() {
                 <span>VULNERABILITIES</span>
                 <span className="stat-icon orange">⚠</span>
               </div>
-              <div className="stat-value">{scans[0]?.findings?.length ?? "--"}</div>
-              <div className="stat-footer">{scans[0] ? "Findings in latest scan" : "No completed scans yet"}</div>
+              <div className="stat-value">{scans.find((scan) => !isPlatformScanHost(scan.domain))?.findings?.length ?? "--"}</div>
+              <div className="stat-footer">{scans.some((scan) => !isPlatformScanHost(scan.domain)) ? "Findings in latest customer-domain scan" : "No customer-domain scans yet"}</div>
             </article>
 
             <article className="stat-card">
@@ -759,6 +761,7 @@ export default function Home() {
                     </div>
                     <div className="scan-score"><strong>{scanResult.score}</strong><span>/100</span></div>
                   </div>
+                  {scanResult.checks?.length ? <div className="content-panel"><div className="panel-title"><div><h3>21-point security baseline</h3><p>{scanResult.checks.length} checks · {scanResult.checks.filter((c) => c.status === "pass").length} passed · {scanResult.checks.filter((c) => c.status === "fail").length} failed · {scanResult.checks.filter((c) => c.status === "not_applicable").length} not applicable</p></div></div><div className="finding-list">{scanResult.checks.map((check) => <article className="finding-card" key={check.code}><div><span className={`severity ${check.status === "fail" ? check.severity : "info"}`}>{check.status.replaceAll("_", " ")}</span><strong>{check.title}</strong></div>{check.evidence && <p>Evidence: {check.evidence}</p>}<small>Recommended action: {check.recommendation}</small></article>)}</div></div> : <p className="domain-note">This older report does not contain saved individual check results. New scans will include the full 21-point checklist.</p>}
                   <div className="finding-summary">
                     {(["critical", "high", "medium", "low", "info"] as const).map((severity) => (
                       <span key={severity} className={`finding-count ${severity}`}>
@@ -793,6 +796,7 @@ export default function Home() {
                   <div className="panel-title"><div><h3>Report details</h3><p>{selectedReport.domain} · {new Date(selectedReport.created_at).toLocaleString()}</p></div><button onClick={()=>setSelectedReport(null)}>Back to history</button></div>
                   <div className="scan-result-heading"><div><span className="eyebrow">PASSIVE ASSESSMENT</span><h4>{selectedReport.domain}</h4><p>HTTP {selectedReport.http_status ?? "—"} · {selectedReport.tls_protocol ?? "TLS details unavailable"}</p></div><div className="scan-score"><strong>{selectedReport.score}</strong><span>/100</span></div></div>
                   <div className="finding-summary">{(["critical","high","medium","low","info"] as const).map(s=><span key={s} className={`finding-count ${s}`}>{selectedReport.summary?.[s] ?? 0} {s}</span>)}</div>
+                  {selectedReport.checks?.length ? <div className="content-panel"><div className="panel-title"><div><h3>21-point security baseline</h3><p>{selectedReport.checks.filter(c=>c.status==="pass").length} passed · {selectedReport.checks.filter(c=>c.status==="fail").length} failed · {selectedReport.checks.filter(c=>c.status==="not_applicable").length} not applicable</p></div></div><div className="finding-list">{selectedReport.checks.map(c=><article className="finding-card" key={c.code}><div><span className={`severity ${c.status==="fail"?c.severity:"info"}`}>{c.status.replaceAll("_"," ")}</span><strong>{c.title}</strong></div>{c.evidence&&<p>Evidence: {c.evidence}</p>}<small>Recommended action: {c.recommendation}</small></article>)}</div></div> : <p className="domain-note">Individual checks are unavailable for this older report. Run a new scan to save all 21 checks.</p>}
                   <div className="finding-list">{(selectedReport.findings||[]).map(f=><article className="finding-card" key={f.code}><div><span className={`severity ${f.severity}`}>{f.severity}</span><strong>{f.title}</strong></div><p>{f.description}</p>{f.evidence&&<p><strong>Evidence:</strong> {f.evidence}</p>}<small>Recommended action: {f.recommendation}</small></article>)}</div>
                   <div className="scan-form"><button className="scan-button" onClick={()=>exportReportCsv(selectedReport)}>Export CSV</button><button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button></div>
                   <div className="content-panel"><div className="panel-title"><div><h3>AI Security Analyst</h3><p>AI interpretation of this passive scan report</p></div></div><button className="scan-button" disabled={aiBusy} onClick={() => analyzeReport(selectedReport)}>{aiBusy ? "Analyzing report..." : "✦ Analyze with AI"}</button>{aiError && <p className="domain-error" role="alert">{aiError}</p>}{aiAnalysis && <article className="finding-card"><p style={{whiteSpace:"pre-wrap"}}>{aiAnalysis}</p></article>}</div>
@@ -801,7 +805,7 @@ export default function Home() {
               ) : (
                 <div className="report-list">{scans.map((scan) => (
                   <button className="report-row" key={scan.id} onClick={() => setSelectedReport(scan)}>
-                    <span><strong>{scan.domain}</strong><small>{new Date(scan.created_at).toLocaleString()} · {scan.findings?.length ?? 0} findings</small></span>
+                    <span><strong>{scan.domain}</strong><small>{isPlatformScanHost(scan.domain) ? "Platform self-scan · " : ""}{new Date(scan.created_at).toLocaleString()} · {scan.findings?.length ?? 0} findings</small></span>
                     <span className="report-score">{scan.score}/100</span><span>Details →</span>
                   </button>
                 ))}</div>

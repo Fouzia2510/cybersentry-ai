@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: message }, { status: 502 });
     }
 
-    const saved = await supabaseUserRequest("security_scans?select=id,domain,score,findings,summary,http_status,tls_protocol,created_at", accessToken, {
+    const saved = await supabaseUserRequest("security_scans?select=id,domain,score,findings,checks,summary,http_status,tls_protocol,created_at", accessToken, {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
@@ -65,6 +65,7 @@ export async function POST(request: Request) {
         score: audit.score,
         status: "completed",
         findings: audit.findings,
+        checks: audit.checks,
         summary: audit.summary,
         http_status: audit.httpStatus,
         tls_protocol: audit.tlsProtocol,
@@ -87,7 +88,7 @@ export async function GET() {
     const user = await getAuthenticatedUser(accessToken);
     if (!user) return NextResponse.json({ error: "Your session has expired. Sign in again." }, { status: 401 });
     const response = await supabaseUserRequest(
-      "security_scans?select=id,domain,score,status,findings,summary,http_status,tls_protocol,created_at&order=created_at.desc&limit=50",
+      "security_scans?select=id,domain,score,status,findings,checks,summary,http_status,tls_protocol,created_at&order=created_at.desc&limit=50",
       accessToken,
     );
     if (!response.ok) return NextResponse.json({ error: "Could not load scan history. Apply the security scan database migration first." }, { status: 503 });
