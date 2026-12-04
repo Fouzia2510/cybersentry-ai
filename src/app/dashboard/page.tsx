@@ -697,8 +697,8 @@ export default function Home() {
                 <span>SECURITY SCORE</span>
                 <span className="stat-icon blue">◈</span>
               </div>
-              <div className="stat-value">{scans.find((scan) => !isPlatformScanHost(scan.domain))?.score ?? "--"}<small>/100</small></div>
-              <div className="stat-footer">{scans.find((scan) => !isPlatformScanHost(scan.domain)) ? `Latest customer-domain assessment · ${scans.find((scan) => !isPlatformScanHost(scan.domain))?.domain}` : "Awaiting first verified customer-domain scan"}</div>
+              <div className="stat-value">{scans.find((scan) => scan.scanType === "verified")?.score ?? "--"}<small>/100</small></div>
+              <div className="stat-footer">{scans.find((scan) => scan.scanType === "verified") ? `Latest verified customer-domain assessment · ${scans.find((scan) => scan.scanType === "verified")?.domain}` : "Awaiting first verified customer-domain scan"}</div>
             </article>
 
             <article className="stat-card">
@@ -715,8 +715,8 @@ export default function Home() {
                 <span>VULNERABILITIES</span>
                 <span className="stat-icon orange">⚠</span>
               </div>
-              <div className="stat-value">{scans.find((scan) => !isPlatformScanHost(scan.domain))?.findings?.length ?? "--"}</div>
-              <div className="stat-footer">{scans.some((scan) => !isPlatformScanHost(scan.domain)) ? "Findings in latest customer-domain scan" : "No customer-domain scans yet"}</div>
+              <div className="stat-value">{scans.find((scan) => scan.scanType === "verified")?.findings?.length ?? "--"}</div>
+              <div className="stat-footer">{scans.some((scan) => scan.scanType === "verified") ? "Findings in latest verified customer-domain scan" : "No customer-domain scans yet"}</div>
             </article>
 
             <article className="stat-card">
@@ -944,7 +944,7 @@ export default function Home() {
                 </button>
               </div>
 
-              {scans.filter((scan) => !isPlatformScanHost(scan.domain)).length === 0 ? (
+              {scans.filter((scan) => scan.scanType === "verified").length === 0 ? (
                 <div className="empty-activity">
                   <span className="empty-activity-icon">✓</span>
                   <strong>No verified security activity yet</strong>
