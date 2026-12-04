@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const messages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
-    if (!messages.length || messages.some((m: any) => !["user", "assistant"].includes(m?.role) || typeof m?.content !== "string" || m.content.length > 3000)) {
+    if (!messages.length || messages.some((m: unknown) => { if (!m || typeof m !== "object") return true; const item = m as { role?: unknown; content?: unknown }; return !["user", "assistant"].includes(String(item.role)) || typeof item.content !== "string" || item.content.length > 3000; })) {
       return NextResponse.json({ error: "Please send a valid message (maximum 3,000 characters)." }, { status: 400 });
     }
     const key = process.env.OPENAI_API_KEY;
