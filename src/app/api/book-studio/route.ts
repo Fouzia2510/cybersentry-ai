@@ -1,6 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimit } from "@/lib/security/rate-limit";
+import { isSameOriginRequest } from "@/lib/supabase-rest";
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
+
+  const throttle = await rateLimit(request, "book-studio", 3, 60 * 60 * 1000);
+  if (throttle.backend === "unavailable") {
+    return NextResponse.json({ error: "Book Studio protection is temporarily unavailable. Please retry shortly." }, { status: 503, headers: { "Retry-After": String(throttle.resetSeconds) } });
+  }
+  if (!throttle.allowed) {
+    return NextResponse.json({ error: "You have reached the book-generation limit. Please try again later." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
+  }
+
   try {
     const body = await request.json();
     const { idea, title, genre, language, tone, length } = body;
@@ -40,23 +54,22 @@ export async function POST(request: NextRequest) {
     });
 
     if (!response.ok) {
-      let upstream: { error?: { type?: string; code?: string; message?: string } } = {};
-      try { upstream = await response.json(); } catch { /* Do not expose an unreadable upstream response. */ }
+      let upstream: { error?: { type?: string; code?: string } } = {};
+      try { upstream = await response.json(); } catch { /* Keep provider response private. */ }
       const type = upstream.error?.type || "unknown";
       const code = upstream.error?.code || "unknown";
       console.error("[book-studio] OpenAI request failed", { status: response.status, type, code });
-
       if (response.status === 401 || response.status === 403) {
         return NextResponse.json({ error: "Book Studio AI credentials were rejected. The administrator must check the OpenAI API key and project permissions." }, { status: 503 });
       }
       if (response.status === 429) {
         const quotaIssue = code === "insufficient_quota" || type === "insufficient_quota";
-        return NextResponse.json({ error: quotaIssue ? "Book Studio AI has reached its API usage or billing limit. The administrator must check the OpenAI project billing and usage limits." : "Book Studio AI is receiving too many requests. Please wait a moment and try again." }, { status: 503 });
+        return NextResponse.json({ error: quotaIssue ? "Book Studio AI has reached its API usage or billing limit. The administrator must check OpenAI project billing and usage limits." : "Book Studio AI is receiving too many requests. Please wait and try again." }, { status: 503 });
       }
       if (response.status === 404) {
         return NextResponse.json({ error: "The configured AI model is unavailable to this API project. The administrator must check OPENAI_MODEL access." }, { status: 503 });
       }
-      return NextResponse.json({ error: "The AI writing provider returned an error. Please try again later; the administrator can check the provider status and deployment logs." }, { status: 502 });
+      return NextResponse.json({ error: "The AI writing provider returned an error. Please try again later; the administrator can check deployment logs." }, { status: 502 });
     }
 
     const data = await response.json();
