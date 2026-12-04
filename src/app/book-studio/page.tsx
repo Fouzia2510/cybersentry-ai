@@ -11,6 +11,8 @@ export default function BookStudioPage() {
   const [tone, setTone] = useState("Engaging and clear");
   const [length, setLength] = useState("Short book (8–12 chapters)");
   const [result, setResult] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("The Big Picture");
+  const [chapterNumber, setChapterNumber] = useState(1);
   const [mode, setMode] = useState<"ai" | "free-template" | "">("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,7 +27,7 @@ export default function BookStudioPage() {
       try {
         const saved = localStorage.getItem("cybersentry-book-studio-draft-v1");
         if (saved) {
-          const draft = JSON.parse(saved) as { idea?: string; title?: string; genre?: string; language?: string; tone?: string; length?: string; result?: string; mode?: "ai" | "free-template" | "" };
+          const draft = JSON.parse(saved) as { idea?: string; title?: string; genre?: string; language?: string; tone?: string; length?: string; result?: string; mode?: "ai" | "free-template" | ""; chapterTitle?: string; chapterNumber?: number };
           setIdea(draft.idea || "");
           setTitle(draft.title || "");
           setGenre(draft.genre || "Non-fiction");
@@ -33,6 +35,8 @@ export default function BookStudioPage() {
           setTone(draft.tone || "Engaging and clear");
           setLength(draft.length || "Short book (8–12 chapters)");
           setResult(draft.result || "");
+          setChapterTitle(draft.chapterTitle || "The Big Picture");
+          setChapterNumber(draft.chapterNumber || 1);
           setMode(draft.mode || "");
           setSaveState("Previous draft restored from this browser");
         } else {
@@ -50,13 +54,13 @@ export default function BookStudioPage() {
     if (!restored) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem("cybersentry-book-studio-draft-v1", JSON.stringify({ idea, title, genre, language, tone, length, result, mode }));
+        localStorage.setItem("cybersentry-book-studio-draft-v1", JSON.stringify({ idea, title, genre, language, tone, length, result, mode, chapterTitle, chapterNumber }));
       } catch {
         setSaveState("Browser storage is full or unavailable — download a backup");
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [restored, idea, title, genre, language, tone, length, result, mode]);
+  }, [restored, idea, title, genre, language, tone, length, result, mode, chapterTitle, chapterNumber]);
 
   async function createBook(e: React.FormEvent) {
     e.preventDefault();
@@ -72,7 +76,22 @@ export default function BookStudioPage() {
     finally { setBusy(false); }
   }
 
-  async function copyDraft() {
+
+  async function writeChapter() {
+    setBusy(true); setError(""); setNotice(""); setCopied(false);
+    try {
+      const response = await fetch("/api/book-studio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "chapter", idea, title, genre, language, tone, length, chapterTitle, chapterNumber, previousChapters: result.slice(-9000) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Chapter writing is unavailable.");
+      const chapter = typeof data.manuscript === "string" ? data.manuscript : "";
+      setResult(current => current.trim() ? current.trimEnd() + "\\n\\n---\\n\\n" + chapter : chapter);
+      setMode(data.mode === "ai" ? "ai" : "free-template");
+      setNotice(data.notice || (data.mode === "ai" ? "A full chapter draft was generated. Review and edit it before publication." : "AI quota unavailable: a chapter writing scaffold was added, not finished prose."));
+      setChapterNumber(n => Math.min(24, n + 1));
+    } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong."); }
+    finally { setBusy(false); }
+  }
+\n  async function copyDraft() {
     try { await navigator.clipboard.writeText(result); setCopied(true); }
     catch { setError("Clipboard access was blocked. Select the manuscript text and copy it manually."); }
   }
@@ -97,12 +116,12 @@ export default function BookStudioPage() {
     {error && <p className="error" role="alert">{error}</p>}
     {result && <section className="result"><div className="result-head"><div><h2>Your manuscript workspace</h2><p>{words.toLocaleString()} words · Editable draft · {saveState}</p></div><div className="actions"><button type="button" onClick={copyDraft}>{copied ? "Copied ✓" : "Copy"}</button><button type="button" onClick={downloadDraft}>Download .md</button></div></div>
       <div className="mode-note">{mode === "ai" ? "AI first draft" : "Free structured framework"} · {notice}</div>
-      <label className="editor-label" htmlFor="manuscript-editor">Edit your manuscript</label><textarea id="manuscript-editor" className="manuscript-editor" value={result} onChange={e=>setResult(e.target.value)} spellCheck />
+      <div className="chapter-writer"><h3>Write the next chapter</h3><p>Generate one chapter at a time so the writing can be detailed and coherent. Previous text is supplied for continuity.</p><div className="chapter-fields"><label>Chapter number<input type="number" min="1" max="24" value={chapterNumber} onChange={e=>setChapterNumber(Math.max(1,Math.min(24,Number(e.target.value)||1)))}/></label><label>Chapter title<input value={chapterTitle} onChange={e=>setChapterTitle(e.target.value)} maxLength={160}/></label></div><button type="button" disabled={busy || idea.trim().length<30} onClick={writeChapter}>{busy ? "Writing chapter…" : "Generate full chapter →"}</button></div><label className="editor-label" htmlFor="manuscript-editor">Edit your manuscript</label><textarea id="manuscript-editor" className="manuscript-editor" value={result} onChange={e=>setResult(e.target.value)} spellCheck />
       <p className="editor-tip">{saveState}. Local drafts stay in this browser on this device; they are not synced to an account or cloud. Download a backup before clearing browser data.</p>
     </section>}
     <footer>Book Studio is a separate creative workspace. It does not access CyberSentryAI security scans, domains or reports. Review facts, sources, permissions and originality before publishing.</footer>
     <style jsx>{`
-      .studio{min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#12344a,#07111f 55%);color:#edf6ff;padding:0 7vw 60px;font-family:Arial,sans-serif}.studio nav{height:76px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff18}.studio a{color:#bfeaf1;text-decoration:none;font-weight:700}.intro{max-width:780px;padding:65px 0 35px}.intro span{font-size:10px;letter-spacing:2px;color:#65d5e5;font-weight:700}.intro h1{font-size:clamp(42px,7vw,72px);line-height:1.03;letter-spacing:-3px;margin:18px 0}.intro em{font-style:normal;color:#76d9e8}.intro p{max-width:650px;color:#9db1c4;line-height:1.8}.builder,.result{max-width:900px;border:1px solid #28445a;background:#0c1c2c;padding:28px;border-radius:16px;box-shadow:0 20px 60px #0003}.builder label{display:grid;gap:9px;color:#d9e8f5;font-size:12px;font-weight:700}.builder textarea,.builder input,.builder select{width:100%;box-sizing:border-box;background:#071421;border:1px solid #355268;border-radius:8px;padding:13px;color:#eef8ff;font:inherit;font-weight:400}.builder textarea{resize:vertical;line-height:1.6}.builder .counter{margin:0;color:#7f97aa;font-size:11px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:20px 0}.fields label{display:grid;gap:9px}.builder button,.result button{border:0;border-radius:8px;background:linear-gradient(110deg,#1688b8,#286cce);color:white;padding:13px 18px;font-weight:700;cursor:pointer}.builder button:disabled{opacity:.55;cursor:wait}.builder>small{display:block;color:#7f97aa;margin-top:14px;line-height:1.6}.error{color:#ffb4b4}.result{margin-top:24px}.result-head{display:flex;align-items:center;justify-content:space-between;gap:15px}.result h2{font-size:22px;margin:0 0 6px}.result-head p,.editor-tip{color:#89a2b7;font-size:12px;margin:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.mode-note{margin:20px 0;padding:12px 14px;border:1px solid #31536a;border-radius:8px;background:#10283a;color:#a9dce8;font-size:12px;line-height:1.6}.editor-label{display:block;margin-bottom:9px;font-size:12px;font-weight:700;color:#d9e8f5}.manuscript-editor{width:100%;min-height:560px;box-sizing:border-box;resize:vertical;background:#071421;border:1px solid #355268;border-radius:8px;padding:18px;color:#e2edf6;font:14px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace}.editor-tip{margin-top:10px;line-height:1.6}.studio footer{max-width:900px;margin-top:25px;color:#7890a5;font-size:11px;line-height:1.7}@media(max-width:650px){.studio{padding:0 20px 40px}.intro{padding-top:45px}.fields{grid-template-columns:1fr}.builder,.result{padding:19px}.result-head{align-items:flex-start;flex-direction:column}.actions{width:100%}}
+      .studio{min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#12344a,#07111f 55%);color:#edf6ff;padding:0 7vw 60px;font-family:Arial,sans-serif}.studio nav{height:76px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff18}.studio a{color:#bfeaf1;text-decoration:none;font-weight:700}.intro{max-width:780px;padding:65px 0 35px}.intro span{font-size:10px;letter-spacing:2px;color:#65d5e5;font-weight:700}.intro h1{font-size:clamp(42px,7vw,72px);line-height:1.03;letter-spacing:-3px;margin:18px 0}.intro em{font-style:normal;color:#76d9e8}.intro p{max-width:650px;color:#9db1c4;line-height:1.8}.builder,.result{max-width:900px;border:1px solid #28445a;background:#0c1c2c;padding:28px;border-radius:16px;box-shadow:0 20px 60px #0003}.builder label{display:grid;gap:9px;color:#d9e8f5;font-size:12px;font-weight:700}.builder textarea,.builder input,.builder select{width:100%;box-sizing:border-box;background:#071421;border:1px solid #355268;border-radius:8px;padding:13px;color:#eef8ff;font:inherit;font-weight:400}.builder textarea{resize:vertical;line-height:1.6}.builder .counter{margin:0;color:#7f97aa;font-size:11px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:20px 0}.fields label{display:grid;gap:9px}.builder button,.result button{border:0;border-radius:8px;background:linear-gradient(110deg,#1688b8,#286cce);color:white;padding:13px 18px;font-weight:700;cursor:pointer}.builder button:disabled{opacity:.55;cursor:wait}.builder>small{display:block;color:#7f97aa;margin-top:14px;line-height:1.6}.error{color:#ffb4b4}.result{margin-top:24px}.result-head{display:flex;align-items:center;justify-content:space-between;gap:15px}.result h2{font-size:22px;margin:0 0 6px}.result-head p,.chapter-writer{margin:20px 0;padding:16px;border:1px solid #31536a;border-radius:10px;background:#0a2030}.chapter-writer h3{margin:0 0 6px;font-size:16px}.chapter-writer p{color:#89a2b7;font-size:12px;line-height:1.6}.chapter-fields{display:grid;grid-template-columns:140px 1fr;gap:12px;margin:12px 0}.chapter-fields label{display:grid;gap:7px;font-size:12px;color:#d9e8f5}.chapter-fields input{width:100%;box-sizing:border-box;background:#071421;border:1px solid #355268;border-radius:8px;padding:10px;color:#eef8ff}.chapter-writer button{border:0;border-radius:8px;background:linear-gradient(110deg,#1688b8,#286cce);color:white;padding:12px 16px;font-weight:700;cursor:pointer}.chapter-writer button:disabled{opacity:.55;cursor:wait}.editor-tip{color:#89a2b7;font-size:12px;margin:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.mode-note{margin:20px 0;padding:12px 14px;border:1px solid #31536a;border-radius:8px;background:#10283a;color:#a9dce8;font-size:12px;line-height:1.6}.editor-label{display:block;margin-bottom:9px;font-size:12px;font-weight:700;color:#d9e8f5}.manuscript-editor{width:100%;min-height:560px;box-sizing:border-box;resize:vertical;background:#071421;border:1px solid #355268;border-radius:8px;padding:18px;color:#e2edf6;font:14px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace}.editor-tip{margin-top:10px;line-height:1.6}.studio footer{max-width:900px;margin-top:25px;color:#7890a5;font-size:11px;line-height:1.7}@media(max-width:650px){.chapter-fields{grid-template-columns:1fr}.studio{padding:0 20px 40px}.intro{padding-top:45px}.fields{grid-template-columns:1fr}.builder,.result{padding:19px}.result-head{align-items:flex-start;flex-direction:column}.actions{width:100%}}
     `}</style>
   </main>;
 }
