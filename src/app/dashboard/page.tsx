@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 
 type ScanFinding = { code: string; severity: string; title: string; description: string; recommendation: string; evidence?: string };
 type SecurityCheck = { code: string; title: string; status: "pass" | "fail" | "info" | "not_applicable"; severity: string; deduction: number; evidence?: string; recommendation: string };
-type ScanRecord = { id: string; domain: string; score: number; status: string; findings: ScanFinding[]; checks?: SecurityCheck[]; checksEvaluated?: number; checksPassed?: number; checksFailed?: number; checksNotApplicable?: number; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
+type ScanType = "platform" | "public" | "verified";
+type ScanRecord = { scanType?: ScanType; id: string; domain: string; score: number; status: string; findings: ScanFinding[]; checks?: SecurityCheck[]; checksEvaluated?: number; checksPassed?: number; checksFailed?: number; checksNotApplicable?: number; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
 function isPlatformScanHost(domain: string) { return domain === "cybersentry-ai-fouzia2510.netlify.app" || /^deploy-preview-\d+--cybersentry-ai-fouzia2510\.netlify\.app$/i.test(domain); }
 
 const navigation = [
@@ -109,11 +110,11 @@ export default function Home() {
         return;
       }
       const combined = [
-        ...(result.scans || []),
-        ...(platformResponse.ok ? (platformResult.scans || []).map((scan: ScanRecord) => ({ ...scan, status: "completed" })) : []),
+        ...(result.scans || []).map((scan: ScanRecord) => ({ ...scan, scanType: "verified" as const })),
+        ...(platformResponse.ok ? (platformResult.scans || []).map((scan: ScanRecord) => ({ ...scan, scanType: "platform" as const, status: "completed" })) : []),
       ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
       setScans(combined);
-      const latestCustomerScan = combined.find((scan: ScanRecord) => !isPlatformScanHost(scan.domain));
+      const latestCustomerScan = combined.find((scan: ScanRecord) => scan.scanType === "verified");
       if (latestCustomerScan) setScanResult(latestCustomerScan);
       else if (combined[0]) setScanResult(combined[0]);
     } catch {
@@ -154,6 +155,7 @@ export default function Home() {
       }
       const scan: ScanRecord = {
         id: result.scan.id ?? `platform-${result.scan.checkedAt}`,
+        scanType: "platform",
         domain: result.scan.domain,
         score: result.scan.score,
         status: "completed",
@@ -195,6 +197,7 @@ export default function Home() {
       const audit = result.scan;
       const scan: ScanRecord = {
         id: `public-${audit.checkedAt}`,
+        scanType: "public",
         domain: audit.domain,
         score: audit.score,
         status: "completed",
@@ -236,7 +239,7 @@ export default function Home() {
         setScanMessage(result.error || "Security scan could not be completed.");
         return;
       }
-      setScanResult(result.scan);
+      setScanResult({ ...result.scan, scanType: "verified" });
       setScanMessage("Security assessment completed and saved to your reports.");
       await refreshScans();
     } catch {
@@ -694,8 +697,8 @@ export default function Home() {
                 <span>SECURITY SCORE</span>
                 <span className="stat-icon blue">◈</span>
               </div>
-              <div className="stat-value">{scans.find((scan) => !isPlatformScanHost(scan.domain))?.score ?? "--"}<small>/100</small></div>
-              <div className="stat-footer">{scans.find((scan) => !isPlatformScanHost(scan.domain)) ? `Latest customer-domain assessment · ${scans.find((scan) => !isPlatformScanHost(scan.domain))?.domain}` : "Awaiting first verified customer-domain scan"}</div>
+              <div className="stat-value">{scans.find((scan) => scan.scanType === "verified")?.score ?? "--"}<small>/100</small></div>
+              <div className="stat-footer">{scans.find((scan) => scan.scanType === "verified") ? `Latest verified customer-domain assessment · ${scans.find((scan) => scan.scanType === "verified")?.domain}` : "Awaiting first verified customer-domain scan"}</div>
             </article>
 
             <article className="stat-card">
@@ -712,8 +715,8 @@ export default function Home() {
                 <span>VULNERABILITIES</span>
                 <span className="stat-icon orange">⚠</span>
               </div>
-              <div className="stat-value">{scans.find((scan) => !isPlatformScanHost(scan.domain))?.findings?.length ?? "--"}</div>
-              <div className="stat-footer">{scans.some((scan) => !isPlatformScanHost(scan.domain)) ? "Findings in latest customer-domain scan" : "No customer-domain scans yet"}</div>
+              <div className="stat-value">{scans.find((scan) => scan.scanType === "verified")?.findings?.length ?? "--"}</div>
+              <div className="stat-footer">{scans.some((scan) => scan.scanType === "verified") ? "Findings in latest verified customer-domain scan" : "No customer-domain scans yet"}</div>
             </article>
 
             <article className="stat-card">
@@ -728,9 +731,9 @@ export default function Home() {
 
           {active === "Overview" && scans.length > 0 && (() => {
             const latestByDomain = new Map<string, ScanRecord>();
-            for (const scan of scans) if (!isPlatformScanHost(scan.domain) && !latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
+            for (const scan of scans) if (scan.scanType === "verified" && !latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
             const alerts = Array.from(latestByDomain.values()).flatMap((latest) => {
-              const previous = scans.filter((s) => s.domain === latest.domain && s.id !== latest.id && Date.parse(s.created_at) < Date.parse(latest.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];
+              const previous = scans.filter((s) => s.scanType === "verified" && s.domain === latest.domain && s.id !== latest.id && Date.parse(s.created_at) < Date.parse(latest.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];
               if (!previous) return [];
               const oldCodes = new Set((previous.findings || []).map((f) => f.code));
               const newFindings = (latest.findings || []).filter((f) => !oldCodes.has(f.code));
@@ -834,7 +837,7 @@ export default function Home() {
                 <div className="scan-result">
                   <div className="scan-result-heading">
                     <div>
-                      <span className="eyebrow">{isPlatformScanHost(scanResult.domain) ? "PLATFORM SELF-SCAN · LATEST ASSESSMENT" : "CUSTOMER DOMAIN · LATEST ASSESSMENT"}</span>
+                      <span className="eyebrow">{scanResult.scanType === "public" ? "PUBLIC QUICK SCAN · TEMPORARY RESULT" : scanResult.scanType === "platform" || isPlatformScanHost(scanResult.domain) ? "PLATFORM SELF-SCAN · LATEST ASSESSMENT" : "VERIFIED CUSTOMER DOMAIN · LATEST ASSESSMENT"}</span>
                       <h4>{scanResult.domain}</h4>
                       <p>Checked {new Date(scanResult.created_at).toLocaleString()} · HTTP {scanResult.http_status ?? "—"} · {scanResult.tls_protocol ?? "TLS details unavailable"}</p>
                     </div>
@@ -873,7 +876,7 @@ export default function Home() {
               {scans.length === 0 ? <p className="domain-empty">No saved reports yet. Run an assessment to create your first report.</p> : selectedReport ? (
                 <div className="content-panel">
                   <div className="panel-title"><div><h3>Report details</h3><p>{selectedReport.domain} · {new Date(selectedReport.created_at).toLocaleString()}</p></div><button onClick={()=>setSelectedReport(null)}>Back to history</button></div>
-                  <div className="scan-result-heading"><div><span className="eyebrow">PASSIVE ASSESSMENT</span><h4>{selectedReport.domain}</h4><p>HTTP {selectedReport.http_status ?? "—"} · {selectedReport.tls_protocol ?? "TLS details unavailable"}</p></div><div className="scan-score"><strong>{selectedReport.score}</strong><span>/100</span></div></div>
+                  <div className="scan-result-heading"><div><span className="eyebrow">{selectedReport.scanType === "platform" || isPlatformScanHost(selectedReport.domain) ? "PLATFORM SELF-SCAN" : "VERIFIED CUSTOMER DOMAIN"}</span><h4>{selectedReport.domain}</h4><p>HTTP {selectedReport.http_status ?? "—"} · {selectedReport.tls_protocol ?? "TLS details unavailable"}</p></div><div className="scan-score"><strong>{selectedReport.score}</strong><span>/100</span></div></div>
                   <div className="finding-summary">{(["critical","high","medium","low","info"] as const).map(s=><span key={s} className={`finding-count ${s}`}>{selectedReport.summary?.[s] ?? 0} {s}</span>)}</div>
                   {selectedReport.checks?.length ? <div className="content-panel"><div className="panel-title"><div><h3>21-point security baseline</h3><p>{selectedReport.checks.filter(c=>c.status==="pass").length} passed · {selectedReport.checks.filter(c=>c.status==="fail").length} failed · {selectedReport.checks.filter(c=>c.status==="not_applicable").length} not applicable</p></div></div><div className="finding-list">{selectedReport.checks.map(c=><article className="finding-card" key={c.code}><div><span className={`severity ${c.status==="fail"?c.severity:"info"}`}>{c.status.replaceAll("_"," ")}</span><strong>{c.title}</strong></div>{c.evidence&&<p>Evidence: {c.evidence}</p>}<small>Recommended action: {c.recommendation}</small></article>)}</div></div> : <p className="domain-note">Individual checks are unavailable for this older report. Run a new scan to save all 21 checks.</p>}
                   <div className="finding-list">{(selectedReport.findings||[]).map(f=><article className="finding-card" key={f.code}><div><span className={`severity ${f.severity}`}>{f.severity}</span><strong>{f.title}</strong></div><p>{f.description}</p>{f.evidence&&<p><strong>Evidence:</strong> {f.evidence}</p>}<small>Recommended action: {f.recommendation}</small></article>)}</div>
@@ -884,7 +887,7 @@ export default function Home() {
               ) : (
                 <div className="report-list">{scans.map((scan) => (
                   <button className="report-row" key={scan.id} onClick={() => setSelectedReport(scan)}>
-                    <span><strong>{scan.domain}</strong><small>{isPlatformScanHost(scan.domain) ? "Platform self-scan · " : ""}{new Date(scan.created_at).toLocaleString()} · {scan.findings?.length ?? 0} findings</small></span>
+                    <span><strong>{scan.domain}</strong><small>{scan.scanType === "platform" || isPlatformScanHost(scan.domain) ? "Platform self-scan · " : "Verified customer domain · "}{new Date(scan.created_at).toLocaleString()} · {scan.findings?.length ?? 0} findings</small></span>
                     <span className="report-score">{scan.score}/100</span><span>Details →</span>
                   </button>
                 ))}</div>
@@ -896,9 +899,9 @@ export default function Home() {
             <section className="content-panel report-panel">
               <div className="panel-title"><div><h3>Threat Intelligence</h3><p>Local intelligence derived only from your completed security assessments</p></div><button onClick={refreshScans}>↻ Refresh</button></div>
               {scanHistoryError && <p className="domain-error" role="alert">{scanHistoryError}</p>}
-              {scans.filter((scan) => !isPlatformScanHost(scan.domain)).length === 0 ? <p className="domain-empty">No customer-domain assessment data yet. Run a verified customer-domain scan to populate this intelligence workspace. Platform self-scan data is excluded. External threat feeds are not connected.</p> : (() => {
+              {scans.filter((scan) => scan.scanType === "verified").length === 0 ? <p className="domain-empty">No customer-domain assessment data yet. Run a verified customer-domain scan to populate this intelligence workspace. Platform self-scan data is excluded. External threat feeds are not connected.</p> : (() => {
                 const latestByDomain = new Map<string, ScanRecord>();
-                for (const scan of scans) if (!latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
+                for (const scan of scans) if (scan.scanType === "verified" && !latestByDomain.has(scan.domain)) latestByDomain.set(scan.domain, scan);
                 const items = Array.from(latestByDomain.values()).flatMap((scan) => (scan.findings || []).map((finding) => ({ ...finding, domain: scan.domain, date: scan.created_at }))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
                 const counts = { critical: items.filter(i=>i.severity==="critical").length, high: items.filter(i=>i.severity==="high").length, medium: items.filter(i=>i.severity==="medium").length, low: items.filter(i=>i.severity==="low").length, info: items.filter(i=>i.severity==="info").length };
                 return <>
@@ -941,7 +944,7 @@ export default function Home() {
                 </button>
               </div>
 
-              {scans.filter((scan) => !isPlatformScanHost(scan.domain)).length === 0 ? (
+              {scans.filter((scan) => scan.scanType === "verified").length === 0 ? (
                 <div className="empty-activity">
                   <span className="empty-activity-icon">✓</span>
                   <strong>No verified security activity yet</strong>
@@ -949,7 +952,7 @@ export default function Home() {
                 </div>
               ) : (
                 <div className="report-list activity-list">
-                  {scans.filter((scan) => !isPlatformScanHost(scan.domain)).slice(0, 5).map((scan) => (
+                  {scans.filter((scan) => scan.scanType === "verified").slice(0, 5).map((scan) => (
                     <button className="report-row" key={scan.id} onClick={() => { setScanResult(scan); setSelectedScanDomain(scan.domain); setActive("Website Scanner"); }}>
                       <span><strong>{scan.domain}</strong><small>{new Date(scan.created_at).toLocaleString()} · {scan.findings?.length ?? 0} findings</small></span>
                       <span className="report-score">{scan.score}/100</span>
@@ -986,7 +989,7 @@ export default function Home() {
 
               <button
                 className="ai-button"
-                onClick={() => { setSelectedReport(scans.find((scan) => !isPlatformScanHost(scan.domain)) || scans[0] || null); setActive("Security Reports"); }}
+                onClick={() => { setSelectedReport(scans.find((scan) => scan.scanType === "verified") || scans[0] || null); setActive("Security Reports"); }}
               >
                 Analyze latest report →
               </button>
