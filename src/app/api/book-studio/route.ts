@@ -15,7 +15,6 @@ function buildFreeDraft(input: { idea: string; title?: string; genre?: string; l
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   const throttle = await rateLimit(request, "book-studio", 3, 60 * 60 * 1000);
-  if (throttle.backend === "unavailable") return NextResponse.json({ error: "Book Studio protection is temporarily unavailable. Please retry shortly." }, { status: 503, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!throttle.allowed) return NextResponse.json({ error: "You have reached the book-generation limit. Please try again later." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   try {
     const body = await request.json();
@@ -40,7 +39,7 @@ export async function POST(request: NextRequest) {
       const quota = response.status === 429 && [upstream.error?.code, upstream.error?.type].some((value) => value === "insufficient_quota" || value === "credit_balance_exhausted" || value === "billing_hard_limit_reached");
       if (quota) return NextResponse.json({ manuscript: buildFreeDraft({ idea, title, genre, language, tone, length }), mode: "free-template", notice: "Paid AI quota is unavailable. A free editable manuscript framework was created instead." });
       console.error("[book-studio] Provider failure", { status: response.status, code: upstream.error?.code || "unknown" });
-      return NextResponse.json({ error: response.status === 401 ? "AI credentials need administrator attention." : "AI writing is temporarily unavailable. Please retry later." }, { status: 503 });
+      return NextResponse.json({ manuscript: buildFreeDraft({ idea, title, genre, language, tone, length }), mode: "free-template", notice: response.status === 401 ? "AI credentials need administrator attention. A free editable framework was created instead." : "AI service is unavailable. A free editable framework was created instead." });
     }
     const data = await response.json();
     const manuscript = data.choices?.[0]?.message?.content;
@@ -48,6 +47,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ manuscript, mode: "ai" });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    return NextResponse.json({ error: timedOut ? "Book generation timed out. Please retry." : "Unable to create the manuscript right now." }, { status: timedOut ? 504 : 500 });
+    console.error("[book-studio] Falling back to free framework", { reason: error instanceof Error ? error.name : "unknown" });
+    return NextResponse.json({ manuscript: buildFreeDraft({ idea: typeof idea === "string" ? idea : "", title, genre, language, tone, length }), mode: "free-template", notice: timedOut ? "AI writing timed out. A free editable framework was created instead." : "AI writing is unavailable. A free editable framework was created instead." });
   }
 }
