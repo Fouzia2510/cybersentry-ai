@@ -16,7 +16,7 @@ export default function BookStudioPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const words = useMemo(() => result.trim() ? result.trim().split(/\\s+/).length : 0, [result]);
+  const words = useMemo(() => result.trim() ? result.trim().split(/\s+/).length : 0, [result]);
 
   async function createBook(e: React.FormEvent) {
     e.preventDefault();
