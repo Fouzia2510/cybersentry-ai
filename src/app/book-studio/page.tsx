@@ -91,7 +91,8 @@ export default function BookStudioPage() {
     } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong."); }
     finally { setBusy(false); }
   }
-\n  async function copyDraft() {
+
+  async function copyDraft() {
     try { await navigator.clipboard.writeText(result); setCopied(true); }
     catch { setError("Clipboard access was blocked. Select the manuscript text and copy it manually."); }
   }
