@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 type ScanFinding = { code: string; severity: string; title: string; description: string; recommendation: string; evidence?: string };
 type SecurityCheck = { code: string; title: string; status: "pass" | "fail" | "info" | "not_applicable"; severity: string; deduction: number; evidence?: string; recommendation: string };
 type ScanRecord = { id: string; domain: string; score: number; status: string; findings: ScanFinding[]; checks?: SecurityCheck[]; checksEvaluated?: number; checksPassed?: number; checksFailed?: number; checksNotApplicable?: number; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
-function isPlatformScanHost(domain: string) { return domain === "cybersentry-ai-fouzia2510.netlify.app" || /^deploy-preview-\\d+--cybersentry-ai-fouzia2510\\.netlify\\.app$/i.test(domain); }
+function isPlatformScanHost(domain: string) { return domain === "cybersentry-ai-fouzia2510.netlify.app" || /^deploy-preview-\d+--cybersentry-ai-fouzia2510\.netlify\.app$/i.test(domain); }
 
 const navigation = [
   { name: "Overview", icon: "◫" },
