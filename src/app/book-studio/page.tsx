@@ -122,7 +122,7 @@ export default function BookStudioPage() {
   }
 
   function exportPdf() {
-    const popup = window.open("", "_blank", "noopener,noreferrer");
+    const popup = window.open("", "_blank");
     if (!popup) {
       setError("Your browser blocked the print window. Allow pop-ups for this site, then try again.");
       return;
