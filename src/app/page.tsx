@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import HomeAssistant from "@/components/HomeAssistant";
 
 export default function HomePage() {
   return (
@@ -11,7 +12,7 @@ export default function HomePage() {
           <span>CyberSentry<span className="brand-accent">AI</span></span>
         </Link>
         <div className="nav-actions">
-          <Link className="login-link" href="/login">Log in</Link>
+          <Link className="login-link" href="/book-studio">Book Studio</Link><Link className="login-link" href="/pricing">Plans</Link><Link className="login-link" href="/login">Log in</Link>
           <Link className="nav-cta" href="/login?mode=signup">Create account <span>↗</span></Link>
         </div>
       </nav>
@@ -44,10 +45,13 @@ export default function HomePage() {
           <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">◎</div><span className="feature-index">01 / OWNERSHIP</span><h3>Domain ownership</h3><p>Connect domains and verify ownership through a DNS challenge before bringing them into your workspace.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
           <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">⌕</div><span className="feature-index">02 / ASSESSMENT</span><h3>Passive security checks</h3><p>Review HTTPS, security headers and certificate details through defensive, non-invasive checks.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
           <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">▤</div><span className="feature-index">03 / REPORTING</span><h3>Security reports</h3><p>Keep assessment findings and history together, with clear details to help guide next steps.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
+          <Link className="feature-card" href="/book-studio"><div className="feature-icon">✎</div><span className="feature-index">04 / CREATIVE STUDIO</span><h3>AI Book Studio</h3><p>Turn your ideas, notes and book overview into a structured original manuscript draft in your chosen language and style.</p><span className="feature-link">Start writing <b>→</b></span><div className="feature-line" /></Link>
         </div>
       </section>
 
       <footer><span>© 2026 CyberSentryAI</span><span>SECURE BY DESIGN <i /> BUILT FOR DEFENSE</span></footer>
+
+      <HomeAssistant />
 
       <style jsx>{`
         .landing{min-height:100vh;overflow:hidden;background:#07111f;color:#edf5ff;font-family:Arial,Helvetica,sans-serif}
