@@ -57,6 +57,13 @@ npm run dev
 
 Open http://localhost:3000 in your browser.
 
+## Security checks and rate limiting
+
+- Run the automated domain-input validation tests with `npm test`.
+- API rate limiting currently provides best-effort protection per runtime instance.
+- Strict rate-limit enforcement across serverless instances requires a shared atomic store; this is not yet configured.
+- Automated input-validation tests do not replace a full security audit or end-to-end penetration test.
+
 ## Project Status
 
 Currently under development.
