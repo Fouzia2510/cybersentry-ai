@@ -66,7 +66,7 @@ export function isPublicIpv4(address: string) {
   return true;
 }
 
-function parseIpv6(address: string): bigint | null {
+function parseIpv6(address: string): number[] | null {
   if (isIP(address) !== 6 || address.includes("%")) return null;
   let input = address.toLowerCase();
 
@@ -89,15 +89,15 @@ function parseIpv6(address: string): bigint | null {
   const groups = [...left, ...Array.from({ length: missing }, () => "0"), ...right];
   if (groups.length !== 8 || groups.some((group) => !/^[a-f0-9]{1,4}$/.test(group))) return null;
 
-  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
+  return groups.map((group) => Number.parseInt(group, 16));
 }
 
 export function isPublicIpv6(address: string) {
   const value = parseIpv6(address);
   if (value === null) return false;
 
-  const first = Number((value >> 112n) & 0xffffn);
-  const second = Number((value >> 96n) & 0xffffn);
+  const first = value[0];
+  const second = value[1];
 
   // Only global-unicast 2000::/3 is eligible. Exclude special-purpose,
   // documentation, transition and benchmarking ranges within that block.
