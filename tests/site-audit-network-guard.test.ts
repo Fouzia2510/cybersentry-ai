@@ -41,6 +41,13 @@ test("rejects redirects instead of following them during assessment", () => {
   }
 });
 
+test("rejects HTTP 206 partial responses as incomplete assessments", () => {
+  assert.throws(
+    () => assertSuccessfulAssessmentStatus(206),
+    /HTTP 206 Partial Content.*complete homepage response is required/,
+  );
+});
+
 test("rejects non-success HTTP responses as incomplete assessments", () => {
   for (const status of [0, 199, 400, 401, 403, 404, 429, 500, 503]) {
     assert.throws(() => assertSuccessfulAssessmentStatus(status), /could not be assessed reliably/);
