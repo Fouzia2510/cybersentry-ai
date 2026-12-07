@@ -8,7 +8,8 @@ import {
 } from "@/lib/supabase-rest";
 
 export async function POST(request: Request) {
-  const throttle = rateLimit(request, "signup", 5, 900000);
+  const throttle = await rateLimit(request, "signup", 5, 900000);
+  if (throttle.unavailable) return NextResponse.json({ error: "Security rate limiting is temporarily unavailable. Please retry shortly." }, { status: 503 });
   if (!throttle.allowed) return NextResponse.json({ error: "Too many requests. Please wait and retry." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
