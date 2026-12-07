@@ -87,12 +87,33 @@ export async function GET() {
   try {
     const user = await getAuthenticatedUser(accessToken);
     if (!user) return NextResponse.json({ error: "Your session has expired. Sign in again." }, { status: 401 });
+
+    // Fail closed: only expose saved reports whose domain is currently DNS-verified
+    // for this authenticated user. This also quarantines legacy rows created before
+    // the public quick-scan and verified-domain flows were separated.
+    const verifiedDomainsResponse = await supabaseUserRequest(
+      "domains?verification_status=eq.verified&select=id",
+      accessToken,
+    );
+    if (!verifiedDomainsResponse.ok) {
+      return NextResponse.json({ error: "Could not confirm verified domains for scan history. Please retry." }, { status: 503 });
+    }
+    const verifiedDomains = await verifiedDomainsResponse.json() as Array<{ id: string }>;
+    const verifiedDomainIds = new Set(verifiedDomains.map((domain) => domain.id));
+    if (verifiedDomainIds.size === 0) {
+      return NextResponse.json({ ok: true, scans: [] }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // Apply the verified-domain filter in PostgREST before the 50-row limit.
+    // Filtering after limit could hide older verified reports behind newer legacy rows.
+    const verifiedDomainFilter = Array.from(verifiedDomainIds).join(",");
     const response = await supabaseUserRequest(
-      "security_scans?select=id,domain,score,status,findings,checks,summary,http_status,tls_protocol,created_at&order=created_at.desc&limit=50",
+      `security_scans?domain_id=in.(${verifiedDomainFilter})&select=id,domain_id,domain,score,status,findings,checks,summary,http_status,tls_protocol,created_at&order=created_at.desc&limit=50`,
       accessToken,
     );
     if (!response.ok) return NextResponse.json({ error: "Could not load scan history. Apply the security scan database migration first." }, { status: 503 });
-    return NextResponse.json({ ok: true, scans: await response.json() });
+    const scans = await response.json();
+    return NextResponse.json({ ok: true, scans }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "The scan history service is temporarily unavailable." }, { status: 503 });
   }
