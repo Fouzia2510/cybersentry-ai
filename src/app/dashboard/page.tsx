@@ -399,6 +399,11 @@ export default function Home() {
           ))}
         </nav>
 
+        <button className="nav-item" onClick={() => router.push("/book-studio")}>
+          <span className="nav-icon">✎</span>
+          Book Writing Studio ↗
+        </button>
+
         <p className="nav-label tools-label">SYSTEM</p>
 
         <button
