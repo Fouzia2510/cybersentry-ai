@@ -37,6 +37,9 @@ export function assertSuccessfulAssessmentStatus(statusCode: number) {
   if (statusCode >= 300 && statusCode < 400) {
     throw new Error(`The HTTPS server redirected this domain (HTTP ${statusCode}). Configure the verified hostname to serve the website directly over HTTPS, then scan again.`);
   }
+  if (statusCode === 206) {
+    throw new Error("The HTTPS server returned HTTP 206 Partial Content. A complete homepage response is required for a reliable assessment; check the website's range-response configuration and try again.");
+  }
   if (statusCode < 200 || statusCode >= 300) {
     throw new Error(`The HTTPS server returned HTTP ${statusCode}. The page could not be assessed reliably; fix the website response and try again.`);
   }
@@ -108,7 +111,7 @@ function requestSite(hostname: string, address: string, method: "HEAD" | "GET"):
       headers: {
         "User-Agent": "CyberSentryAI-SecurityAudit/1.0",
         Accept: "text/html,application/xhtml+xml",
-        ...(method === "GET" ? { Range: "bytes=0-0" } : {}),
+
       },
     }, (response) => {
       clearTimeout(deadline);
