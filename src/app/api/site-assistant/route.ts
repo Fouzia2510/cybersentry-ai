@@ -16,6 +16,7 @@ const fallback = (question: string) => {
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   const limit = await rateLimit(request, "site-assistant", 20, 60 * 60 * 1000);
+  if (limit.unavailable) return NextResponse.json({ error: "Security rate limiting is temporarily unavailable. Please retry shortly." }, { status: 503 });
   if (!limit.allowed) return NextResponse.json({ error: "Assistant request limit reached. Please try again later." }, { status: 429, headers: { "Retry-After": String(limit.resetSeconds) } });
   let body: unknown;
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }); }
