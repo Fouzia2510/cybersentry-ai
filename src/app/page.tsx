@@ -33,8 +33,8 @@ export default function HomePage() {
           <div className="visual-orbit orbit-one" />
           <div className="visual-orbit orbit-two" />
           <div className="visual-core"><span className="core-shield">◈</span><span className="core-label">CUSTOMER WORKSPACE</span></div>
-          <div className="signal signal-top"><span /> WORKFLOW STATUS <strong>IN VALIDATION</strong></div>
-          <div className="signal signal-bottom"><span /> PRODUCT STATUS <strong>PREVIEW</strong></div>
+          <div className="signal signal-top"><span /> WORKFLOW STATUS <strong>DNS VERIFIED</strong></div>
+          <div className="signal signal-bottom"><span /> PRODUCT STATUS <strong>PASSIVE CHECKS</strong></div>
         </div>
         <div className="hero-bottom-note"><span className="pulse-dot" /> BUILT FOR CLEARER SECURITY DECISIONS</div>
       </section>
@@ -109,7 +109,9 @@ export default function HomePage() {
         .hero-bottom-note{position:absolute;bottom:27px;left:7vw;display:flex;align-items:center;gap:10px;color:#617c91;font-size:8px;letter-spacing:1.7px}
         .features-section{padding:82px 7vw 90px;background:linear-gradient(180deg,#091522,#0a1625);border-top:1px solid #8ed9ec12}
         .section-intro{text-align:center;margin:0 auto 37px}.section-intro>span{color:#5dcfe1;font-size:9px;font-weight:700;letter-spacing:2px}.section-intro h2{margin:13px 0 9px;color:#edf5ff;font-size:clamp(25px,3vw,34px);letter-spacing:-1px}.section-intro p{margin:0;color:#8fa3b8;font-size:12px;line-height:1.7}
-        .features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;max-width:1180px;margin:0 auto}\n        .scope-note{max-width:1180px;margin:0 auto;padding:18px 7vw 0;color:#a9c0d2;font-size:12px;line-height:1.7}.scope-note strong{color:#75dce9}\n        .studio-promo{max-width:1180px;margin:0 auto 78px;padding:26px 30px;display:flex;align-items:center;justify-content:space-between;gap:24px;border:1px solid #29465b;border-radius:14px;background:linear-gradient(120deg,#10283b,#0c1a2a);color:#edf5ff}.studio-promo span{color:#69d9e8;font-size:9px;font-weight:700;letter-spacing:1.5px}.studio-promo h2{margin:9px 0;color:#edf5ff;font-size:22px}.studio-promo p{max-width:650px;margin:0;color:#91a5b9;font-size:12px;line-height:1.8}.studio-promo a{flex-shrink:0;padding:13px 17px;border:1px solid #367b9a;border-radius:8px;color:#dffaff;text-decoration:none;font-size:12px;font-weight:700}.studio-promo a b{margin-left:8px;color:#69ddec}
+        .features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;max-width:1180px;margin:0 auto}
+        .scope-note{max-width:1180px;margin:0 auto;padding:18px 7vw 0;color:#a9c0d2;font-size:12px;line-height:1.7}.scope-note strong{color:#75dce9}
+        .studio-promo{max-width:1180px;margin:0 auto 78px;padding:26px 30px;display:flex;align-items:center;justify-content:space-between;gap:24px;border:1px solid #29465b;border-radius:14px;background:linear-gradient(120deg,#10283b,#0c1a2a);color:#edf5ff}.studio-promo span{color:#69d9e8;font-size:9px;font-weight:700;letter-spacing:1.5px}.studio-promo h2{margin:9px 0;color:#edf5ff;font-size:22px}.studio-promo p{max-width:650px;margin:0;color:#91a5b9;font-size:12px;line-height:1.8}.studio-promo a{flex-shrink:0;padding:13px 17px;border:1px solid #367b9a;border-radius:8px;color:#dffaff;text-decoration:none;font-size:12px;font-weight:700}.studio-promo a b{margin-left:8px;color:#69ddec}
         .feature-card{position:relative;display:block;min-height:225px;overflow:hidden;padding:25px;border:1px solid #243b50;border-radius:13px;background:linear-gradient(145deg,#102236,#0c1928);box-shadow:0 16px 40px #0209144d;transition:transform .2s,border-color .2s;color:inherit;text-decoration:none}
         .feature-card:hover,.feature-card:focus-visible{transform:translateY(-4px);border-color:#3b8195;outline:none;box-shadow:0 0 0 2px #48cfe455,0 16px 40px #0209144d}
         .feature-icon{width:43px;height:43px;display:grid;place-items:center;margin-bottom:21px;border:1px solid #34788c66;border-radius:11px;background:#123348;color:#68dce9;font-size:23px}
