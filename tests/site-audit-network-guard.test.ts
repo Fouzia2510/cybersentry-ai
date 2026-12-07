@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertSuccessfulAssessmentStatus, isPublicIpv4, normalizeDnsLookupError } from "../src/lib/security/site-audit.ts";
+import { assertSuccessfulAssessmentStatus, isPublicIpv4, isPublicIpv6, normalizeDnsLookupError } from "../src/lib/security/site-audit.ts";
 
 test("accepts representative globally routable IPv4 addresses", () => {
   for (const address of ["1.1.1.1", "8.8.8.8", "93.184.216.34"]) {
@@ -64,4 +64,27 @@ test("normalizes DNS not-found and temporary resolver errors", () => {
 test("preserves DNS timeout detail for actionable feedback", () => {
   const timeout = new Error("DNS lookup timed out after 5 seconds. Try again shortly.");
   assert.equal(normalizeDnsLookupError(timeout), timeout);
+});
+
+
+test("accepts representative globally routable IPv6 addresses", () => {
+  for (const address of ["2606:4700:4700::1111", "2001:4860:4860::8888", "2a00:1450:4001:820::200e"]) {
+    assert.equal(isPublicIpv6(address), true, address);
+  }
+});
+
+test("rejects non-global, special-purpose and transition IPv6 ranges", () => {
+  for (const address of [
+    "::", "::1", "fc00::1", "fd12:3456:789a::1", "fe80::1",
+    "ff02::1", "2001:db8::1", "2001:2::1", "2002::1",
+    "3fff::1", "::ffff:8.8.8.8", "::8.8.8.8",
+  ]) {
+    assert.equal(isPublicIpv6(address), false, address);
+  }
+});
+
+test("rejects malformed and zone-scoped IPv6 input", () => {
+  for (const address of ["", "localhost", "2001:::1", "2001:4860::gggg", "fe80::1%eth0"]) {
+    assert.equal(isPublicIpv6(address), false, address);
+  }
 });
