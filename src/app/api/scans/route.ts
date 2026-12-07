@@ -104,14 +104,16 @@ export async function GET() {
       return NextResponse.json({ ok: true, scans: [] }, { headers: { "Cache-Control": "no-store" } });
     }
 
+    // Apply the verified-domain filter in PostgREST before the 50-row limit.
+    // Filtering after limit could hide older verified reports behind newer legacy rows.
+    const verifiedDomainFilter = Array.from(verifiedDomainIds).join(",");
     const response = await supabaseUserRequest(
-      "security_scans?select=id,domain_id,domain,score,status,findings,checks,summary,http_status,tls_protocol,created_at&order=created_at.desc&limit=50",
+      `security_scans?domain_id=in.(${verifiedDomainFilter})&select=id,domain_id,domain,score,status,findings,checks,summary,http_status,tls_protocol,created_at&order=created_at.desc&limit=50`,
       accessToken,
     );
     if (!response.ok) return NextResponse.json({ error: "Could not load scan history. Apply the security scan database migration first." }, { status: 503 });
-    const scans = await response.json() as Array<{ domain_id?: string | null; [key: string]: unknown }>;
-    const verifiedScans = scans.filter((scan) => typeof scan.domain_id === "string" && verifiedDomainIds.has(scan.domain_id));
-    return NextResponse.json({ ok: true, scans: verifiedScans }, { headers: { "Cache-Control": "no-store" } });
+    const scans = await response.json();
+    return NextResponse.json({ ok: true, scans }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "The scan history service is temporarily unavailable." }, { status: 503 });
   }
