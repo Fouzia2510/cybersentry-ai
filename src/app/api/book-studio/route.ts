@@ -19,6 +19,7 @@ function freeChapter(input: BookInput) {
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   const throttle = await rateLimit(request, "book-studio", 30, 60 * 60 * 1000);
+  if (throttle.unavailable) return NextResponse.json({ error: "Security rate limiting is temporarily unavailable. Please retry shortly." }, { status: 503 });
   if (!throttle.allowed) return NextResponse.json({ error: "You have reached the writing limit. Please try again later." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   let input: BookInput = { idea: "" };
   try {

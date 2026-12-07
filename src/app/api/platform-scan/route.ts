@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimit } from "@/lib/security/rate-limit";
 import { auditVerifiedWebsite } from "@/lib/security/site-audit";
 import { getAccessToken, getAuthenticatedUser, isSameOriginRequest, supabaseUserRequest } from "@/lib/supabase-rest";
 
@@ -7,6 +8,9 @@ const PLATFORM_HOST = "cybersentry-ai-fouzia2510.netlify.app";
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  const throttle = await rateLimit(request, "platform-scan", 3, 10 * 60 * 1000);
+  if (throttle.unavailable) return NextResponse.json({ error: "Security rate limiting is temporarily unavailable. Please retry shortly." }, { status: 503 });
+  if (!throttle.allowed) return NextResponse.json({ error: "Too many requests. Please wait and retry." }, { status: 429, headers: { "Retry-After": String(throttle.resetSeconds) } });
   const accessToken = await getAccessToken();
   if (!accessToken) return NextResponse.json({ error: "Sign in is required." }, { status: 401 });
   try {

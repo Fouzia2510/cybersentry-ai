@@ -21,30 +21,32 @@ export default function HomePage() {
         <div className="hero-copy">
           <div className="eyebrow"><span className="eyebrow-dot" /> SECURITY INTELLIGENCE <i /> DEFENSIVE SECURITY</div>
           <h1>See your website security.<br /><span>Strengthen your defenses.</span></h1>
-          <p className="hero-description">Verify domain ownership, assess website security configurations and review actionable findings in one secure workspace.</p>
+          <p className="hero-description">Explore an early defensive-security workspace preview. Domain verification and passive assessment workflows are being validated before general availability.</p>
           <div className="hero-actions">
             <Link className="primary-cta" href="/login?mode=signup">Get started <span>→</span></Link>
             <Link className="outline-cta" href="/login">Sign in</Link>
           </div>
-          <div className="trust-line"><span>✓</span> Secure account access <b /> <span>✓</span> Ownership verification <b /> <span>✓</span> Passive assessments</div>
+          <div className="trust-line"><span>✓</span> Account preview <b /> <span>✓</span> Verification preview <b /> <span>✓</span> Assessment preview</div>
         </div>
 
         <div className="hero-visual" aria-hidden="true">
           <div className="visual-orbit orbit-one" />
           <div className="visual-orbit orbit-two" />
-          <div className="visual-core"><span className="core-shield">◈</span><span className="core-label">DEFENSE ACTIVE</span></div>
-          <div className="signal signal-top"><span /> DOMAIN INTEGRITY <strong>MONITORED</strong></div>
-          <div className="signal signal-bottom"><span /> SECURITY POSTURE <strong>IN VIEW</strong></div>
+          <div className="visual-core"><span className="core-shield">◈</span><span className="core-label">PREVIEW MODE</span></div>
+          <div className="signal signal-top"><span /> WORKFLOW STATUS <strong>IN VALIDATION</strong></div>
+          <div className="signal signal-bottom"><span /> PRODUCT STATUS <strong>PREVIEW</strong></div>
         </div>
         <div className="hero-bottom-note"><span className="pulse-dot" /> BUILT FOR CLEARER SECURITY DECISIONS</div>
       </section>
 
+      <section style={{maxWidth:1180,margin:"0 auto",padding:"16px 7vw 0",color:"#a9c0d2",fontSize:12,lineHeight:1.7}}><strong style={{color:"#75dce9"}}>EARLY PREVIEW:</strong> Core security workflows are still undergoing validation. Do not rely on this preview as a production security monitoring service. No continuous monitoring or live threat-intelligence feed is currently offered.</section>
+
       <section className="features-section" id="features">
-        <div className="section-intro"><span>THE WORKSPACE</span><h2>Security essentials, in one place.</h2><p>Practical visibility into the website security signals that matter.</p></div>
+        <div className="section-intro"><span>THE WORKSPACE</span><h2>Security essentials, in one place.</h2><p>A preview of the tools being developed for safer, clearer website-security decisions.</p></div>
         <div className="features">
-          <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">◎</div><span className="feature-index">01 / OWNERSHIP</span><h3>Domain ownership</h3><p>Connect domains and verify ownership through a DNS challenge before bringing them into your workspace.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
-          <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">⌕</div><span className="feature-index">02 / ASSESSMENT</span><h3>Passive security checks</h3><p>Review HTTPS, security headers and certificate details through defensive, non-invasive checks.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
-          <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">▤</div><span className="feature-index">03 / REPORTING</span><h3>Security reports</h3><p>Keep assessment findings and history together, with clear details to help guide next steps.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
+          <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">◎</div><span className="feature-index">01 / OWNERSHIP</span><h3>Domain ownership</h3><p>Domain ownership verification through DNS challenge is in development and being tested for authorized domains.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
+          <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">⌕</div><span className="feature-index">02 / ASSESSMENT</span><h3>Passive security checks</h3><p>Planned passive checks cover HTTPS, security headers and certificate details; availability is limited during preview.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
+          <Link className="feature-card" href="/login?next=/dashboard"><div className="feature-icon">▤</div><span className="feature-index">03 / REPORTING</span><h3>Security reports</h3><p>Security report history is being validated. Reports will describe only the checks actually completed.</p><span className="feature-link">Open workspace <b>→</b></span><div className="feature-line" /></Link>
           <Link className="feature-card" href="/book-studio"><div className="feature-icon">✎</div><span className="feature-index">04 / CREATIVE STUDIO</span><h3>AI Book Studio</h3><p>Turn your ideas, notes and book overview into a structured original manuscript draft in your chosen language and style.</p><span className="feature-link">Start writing <b>→</b></span><div className="feature-line" /></Link>
         </div>
       </section>
