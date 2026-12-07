@@ -212,9 +212,11 @@ function finding(
 
 export async function auditVerifiedWebsite(hostname: string) {
   let address: string;
+  let addressFamily: 4 | 6;
   try {
     const pinned = await resolvePinnedAddress(hostname);
     address = pinned.address;
+    addressFamily = pinned.family;
   } catch (error) {
     throw normalizeDnsLookupError(error);
   }
@@ -222,7 +224,7 @@ export async function auditVerifiedWebsite(hostname: string) {
   // return different security headers for HEAD than for a normal page GET.
   let response: SiteResponse;
   try {
-    response = await requestSite(hostname, address, pinned.family, "GET");
+    response = await requestSite(hostname, address, addressFamily, "GET");
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
     if (code === "ECONNREFUSED") throw new Error("The domain resolved, but its HTTPS server refused the connection on port 443. Configure an HTTPS web server before scanning.");
@@ -231,7 +233,7 @@ export async function auditVerifiedWebsite(hostname: string) {
     throw new Error("Could not establish a safe HTTPS connection. Check that a website is hosted on this domain and HTTPS is enabled.");
   }
   if (response.statusCode === 405 || response.statusCode === 501) {
-    response = await requestSite(hostname, address, pinned.family, "HEAD");
+    response = await requestSite(hostname, address, addressFamily, "HEAD");
   }
 
   // A reachable error page or redirect is not a completed security assessment.
