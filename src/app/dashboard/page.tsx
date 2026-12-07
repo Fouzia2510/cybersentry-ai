@@ -481,8 +481,13 @@ export default function Home() {
                   : active}
               </h2>
               <p>
-                Your cybersecurity workspace. Monitor, assess and improve
-                your security posture.
+                {active === "Overview" && "Your cybersecurity workspace. Monitor, assess and improve your security posture."}
+                {active === "Domain Management" && "Connect domains and verify ownership before running authorized security assessments."}
+                {active === "Website Scanner" && "Run passive HTTPS, TLS, certificate and security-header checks on verified websites."}
+                {active === "Threat Intelligence" && "Review security signals derived from your saved assessments. External threat feeds are not connected."}
+                {active === "Vulnerabilities" && "Prioritize observed configuration weaknesses and follow remediation guidance from completed scans."}
+                {active === "Security Reports" && "Review saved assessment reports, compare results and export report details."}
+                {active === "Settings" && "Manage your account session and check the services connected to this workspace."}
               </p>
             </div>
 
@@ -502,19 +507,6 @@ export default function Home() {
               {refreshMessage && <span className="refresh-feedback" role="status">{refreshMessage}</span>}
             </div>
           </div>
-
-          {active !== "Overview" && active !== "Domain Management" && active !== "Website Scanner" && active !== "Security Reports" && active !== "Vulnerabilities" && active !== "Threat Intelligence" && (
-            <div className="section-notice">
-              <strong>{active}</strong>
-              <p>
-                This module is part of the CyberSentryAI development roadmap.
-                Its production functionality will be added in a future release.
-              </p>
-              <button onClick={() => setActive("Overview")}>
-                Return to overview →
-              </button>
-            </div>
-          )}
 
           {active === "Domain Management" && (
             <section className="content-panel domain-management">
@@ -607,7 +599,7 @@ export default function Home() {
             </section>
           )}
 
-          <div className="stats-grid">
+          {active === "Overview" && <div className="stats-grid">
             <article className="stat-card">
               <div className="stat-top">
                 <span>SECURITY SCORE</span>
@@ -643,7 +635,7 @@ export default function Home() {
               <div className="stat-value">--</div>
               <div className="stat-footer">Threat monitoring not connected</div>
             </article>
-          </div>
+          </div>}
 
           {active === "Overview" && scans.length > 0 && (() => {
             const latestByDomain = new Map<string, ScanRecord>();
@@ -796,6 +788,29 @@ export default function Home() {
             </section>
           )}
 
+          {active === "Settings" && (
+            <section className="content-panel report-panel">
+              <div className="panel-title">
+                <div><h3>Workspace settings</h3><p>Account and connected service status</p></div>
+              </div>
+              <div className="settings-grid">
+                <article className="finding-card">
+                  <span className="eyebrow">SIGNED-IN ACCOUNT</span>
+                  <h3>{userEmail || "Workspace account"}</h3>
+                  <p>Your private workspace is protected by authenticated sessions. Domain records and reports are scoped to your account.</p>
+                  <button className="scan-button" type="button" onClick={handleLogout}>Sign out</button>
+                </article>
+                <article className="finding-card">
+                  <span className="eyebrow">SERVICE HEALTH</span>
+                  <h3>{lastUpdated ? "Last checked " + lastUpdated : "Not checked yet"}</h3>
+                  <p>{refreshMessage || "Run a live service check to confirm the workspace API and Supabase Auth availability."}</p>
+                  <button className="scan-button" type="button" onClick={refreshDashboard} disabled={refreshing}>{refreshing ? "Checking..." : "Check services"}</button>
+                </article>
+              </div>
+              <p className="domain-note">Security assessments are passive configuration checks, not penetration tests. AI analysis and continuous external threat feeds are not enabled unless explicitly connected.</p>
+            </section>
+          )}
+
           {active === "Vulnerabilities" && (
             <section className="content-panel report-panel">
               <div className="panel-title"><div><h3>Vulnerability findings</h3><p>Prioritized findings from your latest completed assessment — passive checks only</p></div><button onClick={() => setActive("Website Scanner")}>Run assessment →</button></div>
@@ -815,7 +830,7 @@ export default function Home() {
             </section>
           )}
 
-          <div className="lower-grid">
+          {active === "Overview" && <div className="lower-grid">
             <section className="content-panel">
               <div className="panel-title">
                 <div>
@@ -877,7 +892,7 @@ export default function Home() {
                 Analyze latest report →
               </button>
             </section>
-          </div>
+          </div>}
 
           <footer className="footer">
             <span>© 2026 CyberSentryAI</span>
