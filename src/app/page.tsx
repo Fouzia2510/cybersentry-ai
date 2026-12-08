@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import HomeAssistant from "@/components/HomeAssistant";
+import PublicScanDemo from "@/components/PublicScanDemo";
 
 export default function HomePage() {
   return (
@@ -39,7 +40,9 @@ export default function HomePage() {
         <div className="hero-bottom-note"><span className="pulse-dot" /> BUILT FOR CLEARER SECURITY DECISIONS</div>
       </section>
 
-      <section className="scope-note"><strong>ASSESSMENT SCOPE:</strong> Scans are limited to passive HTTPS homepage configuration checks on domains you have verified. Continuous monitoring, external live threat feeds and penetration testing are not currently included.</section>
+      <section className="scope-note"><strong>ASSESSMENT SCOPE:</strong> Visitors can try a limited public HTTPS demo without ownership verification. Saved customer scans require a verified domain. Continuous monitoring, external live threat feeds and penetration testing are not currently included.</section>
+
+      <PublicScanDemo />
 
       <section className="features-section" id="features">
         <div className="section-intro"><span>THE CUSTOMER WORKSPACE</span><h2>Your websites. Your security reports.</h2><p>Connect domains you own, verify DNS control, run authorized checks and review each assessment in your private workspace.</p></div>
