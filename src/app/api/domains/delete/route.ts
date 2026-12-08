@@ -5,7 +5,7 @@ import {
   getAccessToken,
   getAuthenticatedUser,
   isSameOriginRequest,
-  supabaseUserRequest,
+  supabaseServiceRoleRequest,
 } from "@/lib/supabase-rest";
 
 export async function DELETE(request: Request) {
@@ -42,13 +42,13 @@ export async function DELETE(request: Request) {
     const validated = validatePublicDomain(input);
     if (!validated.ok) return NextResponse.json(validated, { status: 400 });
 
-    const result = await supabaseUserRequest("rpc/delete_pending_domain", accessToken, {
+    const result = await supabaseServiceRoleRequest("rpc/delete_pending_domain", {
       method: "POST",
-      body: JSON.stringify({ p_domain: validated.hostname }),
+      body: JSON.stringify({ p_domain: validated.hostname, p_user_id: user.id }),
     });
     if (!result.ok) {
       return NextResponse.json(
-        { error: "Could not remove the pending domain. Apply the pending-domain cleanup migration and retry." },
+        { error: "Could not remove the pending domain. Check the server-side database configuration and retry." },
         { status: 503 },
       );
     }
