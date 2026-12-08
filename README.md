@@ -7,6 +7,7 @@ CyberSentryAI is being developed as a multi-customer security SaaS for website o
 ## Current product scope
 
 - Account-based workspaces with authenticated sessions.
+- Anonymous public demo scanner: visitors can run up to three passive HTTPS homepage checks per source IP per day without DNS ownership verification; demo results are not saved to customer history.
 - Customer-owned domain registration and DNS TXT ownership verification.
 - Passive HTTPS homepage checks for security headers, TLS protocol, and certificate information.
 - User-scoped scan history and security reports.
@@ -16,7 +17,7 @@ CyberSentryAI is being developed as a multi-customer security SaaS for website o
 
 ## Important limitations
 
-- Website assessment is passive and limited to the verified hostname's HTTPS homepage. It is not penetration testing, exploit testing, malware detection, or a guarantee that a site is secure.
+- Website assessment is passive and limited to a public hostname's HTTPS homepage. Anonymous demo scans do not require ownership proof; saved customer scans require a DNS-verified domain. The current network assessment path supports public IPv4 hosts only. It is not penetration testing, exploit testing, malware detection, or a guarantee that a site is secure.
 - Threat Intelligence currently summarizes saved assessment findings; an external live threat feed and continuous monitoring are not connected.
 - Security analysis is deterministic/rule-based unless a separately configured AI provider is explicitly enabled.
 - DNS ownership verification proves control of DNS records, not that a web server or HTTPS service is available.
