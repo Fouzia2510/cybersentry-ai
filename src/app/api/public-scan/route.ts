@@ -4,9 +4,6 @@ import { validatePublicDomain } from "@/lib/security/domain-validation";
 import { auditVerifiedWebsite } from "@/lib/security/site-audit";
 import { isSameOriginRequest } from "@/lib/supabase-rest";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
 const noStore = { "Cache-Control": "no-store, max-age=0" };
 
 export async function POST(request: Request) {
