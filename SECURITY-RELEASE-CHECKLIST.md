@@ -34,10 +34,11 @@ This checklist tracks engineering readiness. A checked item means the implementa
 - [ ] Test session refresh, expired tokens, logout revocation, and cookie security.
 - [ ] Confirm all production rate-limited routes use shared atomic limits and test Redis outage behaviour.
 - [ ] Run dependency and secret scans; resolve findings with compatibility tests.
-- [ ] Verify data export, account deletion, domain deletion, report retention, and backup/restore procedures.
+- [x] Add customer report export as JSON/CSV and browser Print/Save PDF.
+- [ ] Verify account deletion, domain deletion, report retention, and backup/restore procedures.
 
 ### Product and operational readiness
-- [ ] Test signup, login, logout, session expiry, domain add/verify, authorized scan, report history, and PDF export end-to-end.
+- [ ] Test signup, login, logout, session expiry, domain add/verify, authorized scan, report history, JSON/CSV export and PDF export end-to-end.
 - [ ] Verify dashboard health status against the configured Supabase project.
 - [ ] Remove stale preview-domain scan data from production customer views or clearly label it as historical sample data.
 - [ ] Consolidate repeated findings in Threat Intelligence and distinguish observations from confirmed attacks.
