@@ -19,13 +19,14 @@ This checklist tracks engineering readiness. A checked item means the implementa
 
 ### Public customer onboarding and scanner reliability
 - [ ] Complete end-to-end tests using at least two separate customer accounts and verify cross-account domain/report isolation.
-- [ ] Add IPv6 public-address validation and safe connection pinning; current scanner path is IPv4-only.
-- [ ] Exercise DNS failure, no HTTPS listener, TLS failure, timeout, redirect, HTTP 206, 4xx/5xx, and normal HTTP 200 cases.
+- [ ] Add IPv6 public-address validation and safe connection pinning; current scanner and anonymous demo paths are IPv4-only.
+- [ ] Exercise DNS failure, no HTTPS listener, TLS failure, timeout, redirect, HTTP 206, 4xx/5xx, and normal HTTP 200 cases for both public demo and authenticated scans.
 - [ ] Verify failed scans never create completed reports or update dashboard scores.
 - [ ] Distinguish DNS ownership verified from HTTPS website reachable in all customer-facing screens.
 - [ ] Add clear scan progress, cancellation/timeout feedback, and per-domain latest-report views.
 - [ ] Review DNS rebinding, CNAME chains, IPv4/IPv6 mixed answers, and address changes before broad public launch.
-- [ ] Add scan quotas, concurrency limits, abuse detection, and acceptable-use controls for arbitrary customer domains.
+- [x] Add an anonymous public demo scanner with a three-scan-per-IP daily quota, same-origin protection, bounded JSON input, public-domain validation, and no customer-data persistence.
+- [ ] Add concurrency limits, abuse detection, and acceptable-use controls for arbitrary customer domains.
 
 ### Application security and data protection
 - [ ] Review every API route for authentication, same-origin checks, bounded request bodies, authorization, and safe errors.
@@ -60,7 +61,7 @@ This checklist tracks engineering readiness. A checked item means the implementa
 - Threat Intelligence is currently derived from saved assessment findings; no external live threat feed is connected.
 - Saved-report comparisons are not continuous monitoring.
 - Rule-based analysis is not the same as hosted generative AI.
-- Platform self-scan is an optional internal diagnostics feature; the main product workflow is customer-owned, DNS-verified domains.
+- Platform self-scan is an optional internal diagnostics feature. The public anonymous demo is separate and does not persist customer data; saved customer reports still require customer-owned, DNS-verified domains.
 - A score describes only controls checked by this assessment and is not a security guarantee.
 
 ## Owner actions before production
