@@ -6,6 +6,46 @@ import { useRouter } from "next/navigation";
 type ScanFinding = { code: string; severity: string; title: string; description: string; recommendation: string; evidence?: string };
 type ScanRecord = { id: string; domain: string; score: number; status: string; findings: ScanFinding[]; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
 
+function csvCell(value: unknown) {
+  let text = String(value ?? "");
+  if (/^\\s*[=+\\-@]/.test(text)) text = "'" + text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function reportCsv(reports: ScanRecord[]) {
+  const headers = ["report_id", "domain", "score", "status", "http_status", "tls_protocol", "created_at", "finding_code", "severity", "title", "description", "recommendation", "evidence"];
+  const rows = reports.flatMap((report) => {
+    const findings = report.findings?.length ? report.findings : [null];
+    return findings.map((finding) => [
+      report.id, report.domain, report.score, report.status, report.http_status, report.tls_protocol,
+      report.created_at, finding?.code, finding?.severity, finding?.title, finding?.description,
+      finding?.recommendation, finding?.evidence,
+    ]);
+  });
+  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+}
+
+function downloadReportFile(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportReports(reports: ScanRecord[], format: "json" | "csv") {
+  if (!reports.length) return;
+  const stamp = new Date().toISOString().slice(0, 10);
+  const content = format === "json"
+    ? JSON.stringify({ exportedAt: new Date().toISOString(), scope: "Saved passive HTTPS assessments only", reports }, null, 2)
+    : reportCsv(reports);
+  downloadReportFile(`cybersentryai-reports-${stamp}.${format}`, content, format === "json" ? "application/json;charset=utf-8" : "text/csv;charset=utf-8");
+}
+
 const navigation = [
   { name: "Overview", icon: "◫" },
   { name: "Domain Management", icon: "◎" },
@@ -678,7 +718,7 @@ export default function Home() {
 
           {active === "Security Reports" && (
             <section id="security-reports-panel" className="content-panel report-panel">
-              <div className="panel-title"><div><h3>Security assessment reports</h3><p>Saved reports from your completed assessments</p></div><button onClick={refreshScans}>↻ Refresh</button></div>
+              <div className="panel-title"><div><h3>Security assessment reports</h3><p>Saved reports from your completed assessments</p></div><div><button onClick={() => exportReports(scans, "json")} disabled={!scans.length}>Export JSON</button> <button onClick={() => exportReports(scans, "csv")} disabled={!scans.length}>Export CSV</button> <button onClick={refreshScans}>↻ Refresh</button></div></div>
               {scanHistoryError && <p className="domain-error" role="alert">{scanHistoryError}</p>}
               {scans.length === 0 ? <p className="domain-empty">No saved reports yet. Run an assessment to create your first report.</p> : selectedReport ? (
                 <div className="content-panel">
@@ -686,7 +726,7 @@ export default function Home() {
                   <div className="scan-result-heading"><div><span className="eyebrow">PASSIVE ASSESSMENT</span><h4>{selectedReport.domain}</h4><p>HTTP {selectedReport.http_status ?? "—"} · {selectedReport.tls_protocol ?? "TLS details unavailable"}</p></div><div className="scan-score"><strong>{selectedReport.score}</strong><span>/100</span></div></div>
                   <div className="finding-summary">{(["critical","high","medium","low","info"] as const).map(s=><span key={s} className={`finding-count ${s}`}>{selectedReport.summary?.[s] ?? 0} {s}</span>)}</div>
                   <div className="finding-list">{(selectedReport.findings||[]).map(f=><article className="finding-card" key={f.code}><div><span className={`severity ${f.severity}`}>{f.severity}</span><strong>{f.title}</strong></div><p>{f.description}</p>{f.evidence&&<p><strong>Evidence:</strong> {f.evidence}</p>}<small>Recommended action: {f.recommendation}</small></article>)}</div>
-                  <button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button>
+                  <div className="report-actions"><button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button><button className="scan-button" onClick={()=>exportReports([selectedReport], "json")}>Download JSON</button><button className="scan-button" onClick={()=>exportReports([selectedReport], "csv")}>Download CSV</button></div>
                   <div className="content-panel"><div className="panel-title"><div><h3>Security Report Analysis</h3><p>Rule-based interpretation of this passive scan report</p></div></div><button className="scan-button" disabled={aiBusy} onClick={() => analyzeReport(selectedReport)}>{aiBusy ? "Analyzing report..." : "✦ Generate analysis"}</button>{aiError && <p className="domain-error" role="alert">{aiError}</p>}{aiAnalysis && <article className="finding-card"><p style={{whiteSpace:"pre-wrap"}}>{aiAnalysis}</p></article>}</div>
                   {(()=>{const previous=scans.filter(s=>s.domain===selectedReport.domain&&s.id!==selectedReport.id&&Date.parse(s.created_at)<Date.parse(selectedReport.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];return previous?<div className="domain-note"><strong>Previous assessment comparison:</strong> Score {previous.score} → {selectedReport.score} ({selectedReport.score-previous.score>=0?"+":""}{selectedReport.score-previous.score} points). Findings: {previous.findings?.length??0} → {selectedReport.findings?.length??0}. Comparison uses the previous saved assessment for this domain.</div>:<p className="domain-note">No earlier report for this domain is available to compare.</p>})()}
                 </div>
