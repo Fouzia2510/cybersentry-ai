@@ -8,7 +8,7 @@ This checklist tracks engineering readiness. A checked item means the implementa
 - [x] DNS TXT ownership challenge and verification flow.
 - [x] Passive HTTPS homepage assessment for verified customer domains.
 - [x] Scan history and report records are scoped to the authenticated user.
-- [x] Scanner pins the connection to a resolved public IPv4 address and does not follow redirects.
+- [x] Scanner pins the connection to a resolved public IPv4 or IPv6 address and does not follow redirects.
 - [x] Scanner rejects redirects and non-success responses rather than creating misleading completed reports.
 - [x] HTTP 206 Partial Content is rejected; the scanner no longer requests a one-byte range that caused partial-content results.
 - [x] Shared API rate limiting uses atomic Upstash Redis counters when configured; protected endpoints fail closed if the configured shared store is unavailable.
@@ -18,7 +18,7 @@ This checklist tracks engineering readiness. A checked item means the implementa
 
 ### Public customer onboarding and scanner reliability
 - [ ] Complete end-to-end tests using at least two separate customer accounts and verify cross-account domain/report isolation.
-- [ ] Add IPv6 public-address validation and safe connection pinning; current scanner and anonymous demo paths are IPv4-only.
+- [x] Add IPv6 public-address validation and safe connection pinning; reject mixed public/private DNS answer sets.
 - [ ] Exercise DNS failure, no HTTPS listener, TLS failure, timeout, redirect, HTTP 206, 4xx/5xx, and normal HTTP 200 cases for both public demo and authenticated scans.
 - [ ] Verify failed scans never create completed reports or update dashboard scores.
 - [ ] Distinguish DNS ownership verified from HTTPS website reachable in all customer-facing screens.
