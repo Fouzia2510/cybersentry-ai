@@ -11,6 +11,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: noStore });
   }
 
+  // Production must use the shared Upstash counter; never silently downgrade
+  // anonymous quotas to per-instance memory on a public SaaS deployment.
+  if (process.env.NODE_ENV === "production" &&
+      (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN)) {
+    return NextResponse.json({ error: "The free scan service is not configured for public use yet." }, { status: 503, headers: noStore });
+  }
+
   // Anonymous demo: three passive HTTPS checks per source IP per 24 hours.
   // Upstash is configured for shared enforcement; fail closed if unavailable.
   const throttle = await rateLimit(request, "public-demo-scan", 3, 24 * 60 * 60 * 1000);
