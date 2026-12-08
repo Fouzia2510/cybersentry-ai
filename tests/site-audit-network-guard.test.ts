@@ -75,7 +75,7 @@ test("accepts representative globally routable IPv6 addresses", () => {
 test("rejects private, local, transition and documentation IPv6 ranges", () => {
   for (const address of [
     "::", "::1", "fc00::1", "fd12:3456:789a::1", "fe80::1", "ff02::1",
-    "2001:db8::1", "2001:0::1", "2002::1", "2001:10::1", "2001:20::1",
+    "2001:db8::1", "2001:0::1", "2001:1::1", "2002::1", "2001:10::1", "2001:20::1", "3fff::1",
     "::ffff:192.168.1.1", "64:ff9b::808:808",
   ]) {
     assert.equal(isPublicIpv6(address), false, address);
