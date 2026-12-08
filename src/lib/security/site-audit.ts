@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import https from "node:https";
 import type { TLSSocket } from "node:tls";
 
@@ -65,8 +66,45 @@ export function isPublicIpv4(address: string) {
   return true;
 }
 
-async function resolvePinnedAddress(hostname: string) {
-  // DNS lookups are bounded and the timer is always cleared to avoid lingering handles.
+export function isPublicIpv6(address: string) {
+  if (isIP(address) !== 6) return false;
+  const input = address.toLowerCase().split("%")[0];
+  let normalized = input;
+
+  // Convert an IPv4-embedded tail to the equivalent two IPv6 words.
+  if (normalized.includes(".")) {
+    const lastColon = normalized.lastIndexOf(":");
+    const ipv4 = normalized.slice(lastColon + 1).split(".").map(Number);
+    if (ipv4.length !== 4 || ipv4.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+    const high = ((ipv4[0] << 8) | ipv4[1]).toString(16);
+    const low = ((ipv4[2] << 8) | ipv4[3]).toString(16);
+    normalized = normalized.slice(0, lastColon + 1) + high + ":" + low;
+  }
+
+  const halves = normalized.split("::");
+  if (halves.length > 2) return false;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return false;
+  const words = [...left, ...Array(Math.max(0, missing)).fill("0"), ...right].map((word) => Number.parseInt(word || "0", 16));
+  if (words.length !== 8 || words.some((word) => !Number.isInteger(word) || word < 0 || word > 0xffff)) return false;
+
+  const first = words[0];
+  const second = words[1];
+  // Only globally-routable unicast (2000::/3) is eligible. Explicitly
+  // exclude documentation, Teredo, 6to4 and ORCHID ranges within that block.
+  if (first < 0x2000 || first > 0x3fff) return false;
+  if (first === 0x2001 && (second === 0x0db8 || second === 0x0000 || second === 0x0010 || second === 0x0020)) return false;
+  if (first === 0x2002) return false;
+  return true;
+}
+
+type PinnedAddress = { address: string; family: 4 | 6 };
+
+async function resolvePinnedAddress(hostname: string): Promise<PinnedAddress> {
+  // Resolve once, reject mixed public/private answer sets, and pin the selected
+  // public address into the TLS request to prevent DNS rebinding between checks.
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const records = await Promise.race([
@@ -75,25 +113,27 @@ async function resolvePinnedAddress(hostname: string) {
         timer = setTimeout(() => reject(new Error("DNS lookup timed out after 5 seconds. Try again shortly.")), 5000);
       }),
     ]);
-    const ipv4 = records.filter((record) => record.family === 4);
-    if (!ipv4.length) throw new Error("The domain does not resolve to a public IPv4 address.");
-    if (ipv4.some((record) => !isPublicIpv4(record.address))) {
-      throw new Error("The domain resolves to a non-public network address and cannot be scanned.");
-    }
-    return ipv4[0].address;
+    if (!records.length) throw new Error("The domain does not resolve to a public IP address.");
+    const unsafe = records.some((record) => record.family === 4
+      ? !isPublicIpv4(record.address)
+      : record.family === 6 ? !isPublicIpv6(record.address) : true);
+    if (unsafe) throw new Error("The domain resolves to a non-public network address and cannot be scanned.");
+    const selected = records.find((record) => record.family === 4) ?? records.find((record) => record.family === 6);
+    if (!selected) throw new Error("The domain does not resolve to a supported public IP address.");
+    return { address: selected.address, family: selected.family as 4 | 6 };
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
 
-function requestSite(hostname: string, address: string, method: "HEAD" | "GET"): Promise<SiteResponse> {
+function requestSite(hostname: string, pinned: PinnedAddress, method: "HEAD" | "GET"): Promise<SiteResponse> {
   return new Promise((resolve, reject) => {
     const pinnedLookup = ((_: string, options: unknown, callback: (...args: unknown[]) => void) => {
       // Node may request either the single-address or all-address lookup shape.
       if (typeof options === "object" && options !== null && "all" in options && (options as { all?: boolean }).all) {
-        callback(null, [{ address, family: 4 }]);
+        callback(null, [{ address: pinned.address, family: pinned.family }]);
       } else {
-        callback(null, address, 4);
+        callback(null, pinned.address, pinned.family);
       }
     }) as NonNullable<import("node:https").RequestOptions["lookup"]>;
 
@@ -160,9 +200,9 @@ function finding(
 }
 
 export async function auditVerifiedWebsite(hostname: string) {
-  let address: string;
+  let pinned: PinnedAddress;
   try {
-    address = await resolvePinnedAddress(hostname);
+    pinned = await resolvePinnedAddress(hostname);
   } catch (error) {
     throw normalizeDnsLookupError(error);
   }
@@ -170,7 +210,7 @@ export async function auditVerifiedWebsite(hostname: string) {
   // return different security headers for HEAD than for a normal page GET.
   let response: SiteResponse;
   try {
-    response = await requestSite(hostname, address, "GET");
+    response = await requestSite(hostname, pinned, "GET");
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
     if (code === "ECONNREFUSED") throw new Error("The domain resolved, but its HTTPS server refused the connection on port 443. Configure an HTTPS web server before scanning.");
@@ -179,7 +219,7 @@ export async function auditVerifiedWebsite(hostname: string) {
     throw new Error("Could not establish a safe HTTPS connection. Check that a website is hosted on this domain and HTTPS is enabled.");
   }
   if (response.statusCode === 405 || response.statusCode === 501) {
-    response = await requestSite(hostname, address, "HEAD");
+    response = await requestSite(hostname, pinned, "HEAD");
   }
 
   // A reachable error page or redirect is not a completed security assessment.
