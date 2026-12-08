@@ -38,6 +38,25 @@ export function getSupabaseConfig() {
   return { url: parsed.origin, key };
 }
 
+/** Server-only PostgREST access for operations that must never be callable with a customer JWT. */
+export async function supabaseServiceRoleRequest(path: string, init: RequestInit = {}) {
+  const { url } = getSupabaseConfig();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!serviceKey || serviceKey.length < 32) {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured.");
+  }
+  return fetchWithTimeout(`${url}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+    cache: "no-store",
+  });
+}
+
 export function isSameOriginRequest(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
