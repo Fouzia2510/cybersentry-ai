@@ -1,0 +1,68 @@
+import { NextResponse } from "next/server";
+import { rateLimit } from "@/lib/security/rate-limit";
+import { validatePublicDomain } from "@/lib/security/domain-validation";
+import { auditVerifiedWebsite } from "@/lib/security/site-audit";
+import { isSameOriginRequest } from "@/lib/supabase-rest";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const noStore = { "Cache-Control": "no-store, max-age=0" };
+
+export async function POST(request: Request) {
+  // Anonymous demo: three passive HTTPS checks per source IP per 24 hours.
+  // Upstash is configured for shared enforcement; fail closed if unavailable.
+  const throttle = await rateLimit(request, "public-demo-scan", 3, 24 * 60 * 60 * 1000);
+  if (throttle.unavailable) {
+    return NextResponse.json({ error: "The free scan service is temporarily unavailable. Please retry later." }, { status: 503, headers: noStore });
+  }
+  if (!throttle.allowed) {
+    return NextResponse.json(
+      { error: "You have used today's three free demo scans from this network. Create an account to manage verified domains and saved reports.", resetSeconds: throttle.resetSeconds },
+      { status: 429, headers: { ...noStore, "Retry-After": String(throttle.resetSeconds) } },
+    );
+  }
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: noStore });
+  }
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > 2048) {
+    return NextResponse.json({ error: "Request is too large." }, { status: 413, headers: noStore });
+  }
+
+  let body: unknown;
+  try {
+    const raw = await request.text();
+    if (raw.length > 2048) return NextResponse.json({ error: "Request is too large." }, { status: 413, headers: noStore });
+    body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400, headers: noStore });
+  }
+
+  const input = typeof body === "object" && body !== null && "domain" in body
+    ? (body as { domain?: unknown }).domain
+    : undefined;
+  const validated = validatePublicDomain(input);
+  if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400, headers: noStore });
+
+  try {
+    // The shared audit engine resolves and pins a public IPv4 address, rejects
+    // private/reserved IPv4 answers, validates TLS, and never follows redirects.
+    // This route deliberately does not require DNS ownership or write customer data.
+    const audit = await auditVerifiedWebsite(validated.hostname);
+    return NextResponse.json({
+      ok: true,
+      demo: true,
+      saved: false,
+      remainingToday: throttle.remaining,
+      scan: {
+        ...audit,
+        scope: "Free anonymous demo: passive HTTPS homepage response, selected security headers, TLS protocol and certificate expiry. IPv4 public hosts only. No crawling, exploit testing, malware detection or continuous monitoring.",
+      },
+    }, { headers: noStore });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The website could not be assessed safely.";
+    return NextResponse.json({ error: message }, { status: 502, headers: noStore });
+  }
+}
