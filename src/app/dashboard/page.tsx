@@ -58,7 +58,7 @@ export default function Home() {
       const result = await response.json();
       if (!response.ok) { setAiError(result.error || "Analysis failed."); return; }
       setAiAnalysis(result.analysis || "No analysis returned.");
-    } catch { setAiError("Could not connect to AI Analyst."); } finally { setAiBusy(false); }
+    } catch { setAiError("Could not generate the rule-based report analysis."); } finally { setAiBusy(false); }
   }
 
   async function refreshScans() {
@@ -355,7 +355,7 @@ export default function Home() {
             <div className="upgrade-icon">✦</div>
             <h3>Security starts here.</h3>
             <p>Build a stronger security posture with CyberSentryAI.</p>
-            <span>DEVELOPMENT EDITION</span>
+            <span>CUSTOMER SECURITY WORKSPACE</span>
           </div>
 
           <div className="profile">
@@ -570,11 +570,11 @@ export default function Home() {
 
             <article className="stat-card">
               <div className="stat-top">
-                <span>ACTIVE THREATS</span>
-                <span className="stat-icon red">⌁</span>
+                <span>SAVED ASSESSMENTS</span>
+                <span className="stat-icon red">▤</span>
               </div>
-              <div className="stat-value">--</div>
-              <div className="stat-footer">Threat monitoring not connected</div>
+              <div className="stat-value">{scans.length}</div>
+              <div className="stat-footer">Reports in your customer workspace</div>
             </article>
           </div>}
 
@@ -826,7 +826,7 @@ export default function Home() {
           <footer className="footer">
             <span>© 2026 CyberSentryAI</span>
             <span>SECURE BY DESIGN · BUILT FOR DEFENSE</span>
-            <span>v0.1.0 · DEVELOPMENT</span>
+            <span>CUSTOMER WORKSPACE · PASSIVE SECURITY ASSESSMENTS</span>
           </footer>
         </div>
       </section>
