@@ -6,6 +6,46 @@ import { useRouter } from "next/navigation";
 type ScanFinding = { code: string; severity: string; title: string; description: string; recommendation: string; evidence?: string };
 type ScanRecord = { id: string; domain: string; score: number; status: string; findings: ScanFinding[]; summary: Record<string, number>; http_status: number | null; tls_protocol: string | null; created_at: string };
 
+function csvCell(value: unknown) {
+  let text = String(value ?? "");
+  if (/^\s*[=+\-@]/.test(text)) text = "'" + text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function reportCsv(reports: ScanRecord[]) {
+  const headers = ["report_id", "domain", "score", "status", "http_status", "tls_protocol", "created_at", "finding_code", "severity", "title", "description", "recommendation", "evidence"];
+  const rows = reports.flatMap((report) => {
+    const findings = report.findings?.length ? report.findings : [null];
+    return findings.map((finding) => [
+      report.id, report.domain, report.score, report.status, report.http_status, report.tls_protocol,
+      report.created_at, finding?.code, finding?.severity, finding?.title, finding?.description,
+      finding?.recommendation, finding?.evidence,
+    ]);
+  });
+  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+function downloadReportFile(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportReports(reports: ScanRecord[], format: "json" | "csv") {
+  if (!reports.length) return;
+  const stamp = new Date().toISOString().slice(0, 10);
+  const content = format === "json"
+    ? JSON.stringify({ exportedAt: new Date().toISOString(), scope: "Saved passive HTTPS assessments only", reports }, null, 2)
+    : reportCsv(reports);
+  downloadReportFile(`cybersentryai-reports-${stamp}.${format}`, content, format === "json" ? "application/json;charset=utf-8" : "text/csv;charset=utf-8");
+}
+
 const navigation = [
   { name: "Overview", icon: "◫" },
   { name: "Domain Management", icon: "◎" },
@@ -23,8 +63,6 @@ export default function Home() {
   const [authError, setAuthError] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [platformScanning, setPlatformScanning] = useState(false);
-  const [platformScanMessage, setPlatformScanMessage] = useState("");
   const [scanMessage, setScanMessage] = useState("");
   const [selectedScanDomain, setSelectedScanDomain] = useState("");
   const [scans, setScans] = useState<ScanRecord[]>([]);
@@ -60,81 +98,23 @@ export default function Home() {
       const result = await response.json();
       if (!response.ok) { setAiError(result.error || "Analysis failed."); return; }
       setAiAnalysis(result.analysis || "No analysis returned.");
-    } catch { setAiError("Could not connect to AI Analyst."); } finally { setAiBusy(false); }
+    } catch { setAiError("Could not generate the rule-based report analysis."); } finally { setAiBusy(false); }
   }
 
   async function refreshScans() {
     setScanHistoryError("");
     try {
-      const [response, platformResponse] = await Promise.all([
-        fetch("/api/scans", { cache: "no-store" }),
-        fetch("/api/platform-scan", { cache: "no-store" }),
-      ]);
-      const [result, platformResult] = await Promise.all([response.json(), platformResponse.json()]);
+      const response = await fetch("/api/scans", { cache: "no-store" });
+      const result = await response.json();
       if (!response.ok) {
         setScanHistoryError(result.error || "Could not load scan history.");
         return;
       }
-      const combined = [
-        ...(result.scans || []),
-        ...(platformResponse.ok ? (platformResult.scans || []).map((scan: ScanRecord) => ({ ...scan, status: "completed" })) : []),
-      ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-      setScans(combined);
-      if (combined[0]) setScanResult(combined[0]);
+      const customerScans = (result.scans || []).sort((a: ScanRecord, b: ScanRecord) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      setScans(customerScans);
+      setScanResult(customerScans[0] || null);
     } catch {
       setScanHistoryError("Could not reach the scan history service.");
-    }
-  }
-
-  async function startPlatformScan() {
-    setPlatformScanning(true);
-    setPlatformScanMessage("Running a restricted passive scan of the CyberSentryAI platform...");
-    try {
-      const response = await fetch("/api/platform-scan", { method: "POST", cache: "no-store" });
-      const responseText = await response.text();
-      let result: {
-        error?: string;
-        scan?: {
-          id?: string | null;
-          domain: string;
-          score: number;
-          findings: ScanFinding[];
-          summary: Record<string, number>;
-          httpStatus: number;
-          tlsProtocol: string | null;
-          checkedAt: string;
-        };
-      };
-      try {
-        result = JSON.parse(responseText) as typeof result;
-      } catch {
-        throw new Error(`Scan service returned an unexpected response (HTTP ${response.status}).`);
-      }
-      if (!response.ok) {
-        setPlatformScanMessage(result.error || `Platform self-scan failed (HTTP ${response.status}).`);
-        return;
-      }
-      if (!result.scan) {
-        throw new Error("Scan service returned no assessment report.");
-      }
-      const scan: ScanRecord = {
-        id: result.scan.id ?? `platform-${result.scan.checkedAt}`,
-        domain: result.scan.domain,
-        score: result.scan.score,
-        status: "completed",
-        findings: result.scan.findings,
-        summary: result.scan.summary,
-        http_status: result.scan.httpStatus,
-        tls_protocol: result.scan.tlsProtocol,
-        created_at: result.scan.checkedAt,
-      };
-      setScanResult(scan);
-      setScans((current) => [scan, ...current.filter((item) => item.id !== scan.id)]);
-      setPlatformScanMessage("Platform assessment completed and saved to Security Reports.");
-    } catch (error) {
-      setPlatformScanMessage(error instanceof Error ? error.message : "Could not reach the platform scan service.");
-    } finally {
-      setPlatformScanning(false);
     }
   }
 
@@ -399,10 +379,6 @@ export default function Home() {
           ))}
         </nav>
 
-        <button className="nav-item" onClick={() => router.push("/book-studio")}>
-          <span className="nav-icon">✎</span>
-          Book Writing Studio ↗
-        </button>
 
         <p className="nav-label tools-label">SYSTEM</p>
 
@@ -419,7 +395,7 @@ export default function Home() {
             <div className="upgrade-icon">✦</div>
             <h3>Security starts here.</h3>
             <p>Build a stronger security posture with CyberSentryAI.</p>
-            <span>DEVELOPMENT EDITION</span>
+            <span>CUSTOMER SECURITY WORKSPACE</span>
           </div>
 
           <div className="profile">
@@ -486,7 +462,7 @@ export default function Home() {
                   : active}
               </h2>
               <p>
-                {active === "Overview" && "Your cybersecurity workspace. Monitor, assess and improve your security posture."}
+                {active === "Overview" && "Manage verified customer domains, review passive assessments and track remediation progress."}
                 {active === "Domain Management" && "Connect domains and verify ownership before running authorized security assessments."}
                 {active === "Website Scanner" && "Run passive HTTPS, TLS, certificate and security-header checks on verified websites."}
                 {active === "Threat Intelligence" && "Review security signals derived from your saved assessments. External threat feeds are not connected."}
@@ -616,7 +592,7 @@ export default function Home() {
 
             <article className="stat-card">
               <div className="stat-top">
-                <span>MONITORED WEBSITES</span>
+                <span>VERIFIED DOMAINS</span>
                 <span className="stat-icon cyan">◎</span>
               </div>
               <div className="stat-value">{domains.filter((domain) => domain.verificationStatus === "verified").length.toString().padStart(2, "0")}</div>
@@ -634,11 +610,11 @@ export default function Home() {
 
             <article className="stat-card">
               <div className="stat-top">
-                <span>ACTIVE THREATS</span>
-                <span className="stat-icon red">⌁</span>
+                <span>SAVED ASSESSMENTS</span>
+                <span className="stat-icon red">▤</span>
               </div>
-              <div className="stat-value">--</div>
-              <div className="stat-footer">Threat monitoring not connected</div>
+              <div className="stat-value">{scans.length}</div>
+              <div className="stat-footer">Reports in your customer workspace</div>
             </article>
           </div>}
 
@@ -667,18 +643,6 @@ export default function Home() {
                 </div>
                 <div className="scanner-symbol">⌕</div>
               </div>
-
-              <div className="scan-form">
-                <div className="url-input-wrap">
-                  <span>◎</span>
-                  <input aria-label="Platform self-scan target" value="cybersentry-ai-fouzia2510.netlify.app · Platform self-scan" readOnly />
-                </div>
-                <button className="scan-button" onClick={startPlatformScan} disabled={platformScanning}>
-                  {platformScanning ? "Assessing platform..." : "Run platform self-scan →"}
-                </button>
-              </div>
-              {platformScanMessage && <div className="scan-message" role="status">{platformScanMessage}</div>}
-              <p className="domain-note">Platform self-scan is restricted to this CyberSentryAI Netlify hostname. Other websites still require DNS ownership verification.</p>
 
               <div className="scan-form">
                 <div className="url-input-wrap">
@@ -754,7 +718,7 @@ export default function Home() {
 
           {active === "Security Reports" && (
             <section id="security-reports-panel" className="content-panel report-panel">
-              <div className="panel-title"><div><h3>Security assessment reports</h3><p>Saved reports from your completed assessments</p></div><button onClick={refreshScans}>↻ Refresh</button></div>
+              <div className="panel-title"><div><h3>Security assessment reports</h3><p>Saved reports from your completed assessments</p></div><div><button onClick={() => exportReports(scans, "json")} disabled={!scans.length}>Export JSON</button> <button onClick={() => exportReports(scans, "csv")} disabled={!scans.length}>Export CSV</button> <button onClick={refreshScans}>↻ Refresh</button></div></div>
               {scanHistoryError && <p className="domain-error" role="alert">{scanHistoryError}</p>}
               {scans.length === 0 ? <p className="domain-empty">No saved reports yet. Run an assessment to create your first report.</p> : selectedReport ? (
                 <div className="content-panel">
@@ -762,8 +726,8 @@ export default function Home() {
                   <div className="scan-result-heading"><div><span className="eyebrow">PASSIVE ASSESSMENT</span><h4>{selectedReport.domain}</h4><p>HTTP {selectedReport.http_status ?? "—"} · {selectedReport.tls_protocol ?? "TLS details unavailable"}</p></div><div className="scan-score"><strong>{selectedReport.score}</strong><span>/100</span></div></div>
                   <div className="finding-summary">{(["critical","high","medium","low","info"] as const).map(s=><span key={s} className={`finding-count ${s}`}>{selectedReport.summary?.[s] ?? 0} {s}</span>)}</div>
                   <div className="finding-list">{(selectedReport.findings||[]).map(f=><article className="finding-card" key={f.code}><div><span className={`severity ${f.severity}`}>{f.severity}</span><strong>{f.title}</strong></div><p>{f.description}</p>{f.evidence&&<p><strong>Evidence:</strong> {f.evidence}</p>}<small>Recommended action: {f.recommendation}</small></article>)}</div>
-                  <button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button>
-                  <div className="content-panel"><div className="panel-title"><div><h3>AI Security Analyst</h3><p>AI interpretation of this passive scan report</p></div></div><button className="scan-button" disabled={aiBusy} onClick={() => analyzeReport(selectedReport)}>{aiBusy ? "Analyzing report..." : "✦ Analyze with AI"}</button>{aiError && <p className="domain-error" role="alert">{aiError}</p>}{aiAnalysis && <article className="finding-card"><p style={{whiteSpace:"pre-wrap"}}>{aiAnalysis}</p></article>}</div>
+                  <div className="report-actions"><button className="scan-button" onClick={()=>window.print()}>Print / Save PDF</button><button className="scan-button" onClick={()=>exportReports([selectedReport], "json")}>Download JSON</button><button className="scan-button" onClick={()=>exportReports([selectedReport], "csv")}>Download CSV</button></div>
+                  <div className="content-panel"><div className="panel-title"><div><h3>Security Report Analysis</h3><p>Rule-based interpretation of this passive scan report</p></div></div><button className="scan-button" disabled={aiBusy} onClick={() => analyzeReport(selectedReport)}>{aiBusy ? "Analyzing report..." : "✦ Generate analysis"}</button>{aiError && <p className="domain-error" role="alert">{aiError}</p>}{aiAnalysis && <article className="finding-card"><p style={{whiteSpace:"pre-wrap"}}>{aiAnalysis}</p></article>}</div>
                   {(()=>{const previous=scans.filter(s=>s.domain===selectedReport.domain&&s.id!==selectedReport.id&&Date.parse(s.created_at)<Date.parse(selectedReport.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];return previous?<div className="domain-note"><strong>Previous assessment comparison:</strong> Score {previous.score} → {selectedReport.score} ({selectedReport.score-previous.score>=0?"+":""}{selectedReport.score-previous.score} points). Findings: {previous.findings?.length??0} → {selectedReport.findings?.length??0}. Comparison uses the previous saved assessment for this domain.</div>:<p className="domain-note">No earlier report for this domain is available to compare.</p>})()}
                 </div>
               ) : (
@@ -869,17 +833,17 @@ export default function Home() {
             <section className="content-panel intelligence-panel">
               <div className="panel-title">
                 <div>
-                  <h3>AI security analyst</h3>
+                  <h3>Security report analyst</h3>
                   <p>Intelligence workspace</p>
                 </div>
-                <span className="ai-badge">AI</span>
+                <span className="ai-badge">REPORT</span>
               </div>
 
               <div className="ai-visual">
                 <div className="ai-orbit">✦</div>
               </div>
 
-              <h4>Intelligent security analysis</h4>
+              <h4>Security findings analysis</h4>
               <p className="ai-description">
                 Analyze security findings, understand risks and receive
                 actionable remediation guidance.
@@ -902,7 +866,7 @@ export default function Home() {
           <footer className="footer">
             <span>© 2026 CyberSentryAI</span>
             <span>SECURE BY DESIGN · BUILT FOR DEFENSE</span>
-            <span>v0.1.0 · DEVELOPMENT</span>
+            <span>CUSTOMER WORKSPACE · PASSIVE SECURITY ASSESSMENTS</span>
           </footer>
         </div>
       </section>

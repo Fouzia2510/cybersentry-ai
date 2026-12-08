@@ -7,6 +7,7 @@ import {
   getAccessToken,
   getAuthenticatedUser,
   isSameOriginRequest,
+  supabaseServiceRoleRequest,
   supabaseUserRequest,
 } from "@/lib/supabase-rest";
 
@@ -60,7 +61,6 @@ export async function POST(request: Request) {
     }
 
     // Check both supported TXT locations and briefly retry DNS propagation.
-    // DuckDNS publishes challenge TXT at the apex hostname.
     let matched = false;
     let lastDnsError = "";
     const txtHosts = [`cybersentryai-verification.${validated.hostname}`, validated.hostname];
@@ -85,11 +85,13 @@ export async function POST(request: Request) {
         : "DNS TXT value was not found or did not match. Add the exact challenge value to your DNS provider and retry." }, { status: 409 });
     }
 
-    const verified = await supabaseUserRequest("rpc/mark_domain_verified", accessToken, {
+    // Only the trusted server may persist verification after the DNS proof.
+    // The database RPC no longer accepts ordinary authenticated customer JWTs.
+    const verified = await supabaseServiceRoleRequest("rpc/mark_domain_verified", {
       method: "POST",
-      body: JSON.stringify({ p_domain: validated.hostname }),
+      body: JSON.stringify({ p_domain: validated.hostname, p_user_id: user.id }),
     });
-    if (!verified.ok) return NextResponse.json({ error: "DNS matched, but the database could not save verification. Check mark_domain_verified and RLS." }, { status: 503 });
+    if (!verified.ok) return NextResponse.json({ error: "DNS matched, but the server could not persist verification. Check the server-only Supabase key and database migration." }, { status: 503 });
     const result = await verified.json();
     if (!result || (Array.isArray(result) && result.length === 0)) {
       return NextResponse.json({ error: "Domain verification could not be persisted for this account." }, { status: 409 });
