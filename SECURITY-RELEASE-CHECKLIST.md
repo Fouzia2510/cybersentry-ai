@@ -30,6 +30,7 @@ This checklist tracks engineering readiness. A checked item means the implementa
 ### Application security and data protection
 - [ ] Review every API route for authentication, same-origin checks, bounded request bodies, authorization, and safe errors.
 - [ ] Verify Supabase RLS and restricted RPCs with cross-account negative tests.
+- [ ] Apply `20261208000000_server_only_domain_verification.sql` and set `SUPABASE_SERVICE_ROLE_KEY` as a secret Netlify server environment variable before DNS verification is enabled.
 - [ ] Test session refresh, expired tokens, logout revocation, and cookie security.
 - [ ] Confirm all production rate-limited routes use shared atomic limits and test Redis outage behaviour.
 - [ ] Run dependency and secret scans; resolve findings with compatibility tests.
