@@ -24,7 +24,8 @@ export default function HomePage() {
           <h1>See your website security.<br /><span>Strengthen your defenses.</span></h1>
           <p className="hero-description">Manage the websites you own from one security workspace. Verify domain ownership, run passive HTTPS configuration assessments, and keep findings and reports organized by account.</p>
           <div className="hero-actions">
-            <Link className="primary-cta" href="/login?mode=signup">Get started <span>→</span></Link>
+            <Link className="primary-cta" href="#free-scan">Try free website scan <span>→</span></Link>
+            <Link className="outline-cta" href="/login?mode=signup">Create account</Link>
             <Link className="outline-cta" href="/login">Sign in</Link>
           </div>
           <div className="trust-line"><span>✓</span> CUSTOMER WORKSPACES <b /> <span>✓</span> DNS OWNERSHIP <b /> <span>✓</span> SAVED ASSESSMENTS</div>
