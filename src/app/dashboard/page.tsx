@@ -8,7 +8,7 @@ type ScanRecord = { id: string; domain: string; score: number; status: string; f
 
 function csvCell(value: unknown) {
   let text = String(value ?? "");
-  if (/^\\s*[=+\\-@]/.test(text)) text = "'" + text;
+  if (/^\s*[=+\-@]/.test(text)) text = "'" + text;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -22,7 +22,7 @@ function reportCsv(reports: ScanRecord[]) {
       finding?.recommendation, finding?.evidence,
     ]);
   });
-  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
 function downloadReportFile(filename: string, content: string, type: string) {
