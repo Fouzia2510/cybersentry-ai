@@ -70,8 +70,8 @@ export async function POST(request: Request) {
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400, headers: noStore });
 
   try {
-    // The shared audit engine resolves and pins a public IPv4 address, rejects
-    // private/reserved IPv4 answers, validates TLS, and never follows redirects.
+    // The shared audit engine resolves and pins a public IPv4 or IPv6 address,
+    // rejects any private/reserved DNS answer, validates TLS, and never follows redirects.
     // This route deliberately does not require DNS ownership or write customer data.
     const audit = await auditVerifiedWebsite(validated.hostname);
     return NextResponse.json({
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       remainingToday: throttle.remaining,
       scan: {
         ...audit,
-        scope: "Free anonymous demo: passive HTTPS homepage response, selected security headers, TLS protocol and certificate expiry. IPv4 public hosts only. No crawling, exploit testing, malware detection or continuous monitoring.",
+        scope: "Free anonymous demo: passive HTTPS homepage response, selected security headers, TLS protocol and certificate expiry. Public IPv4 and IPv6 hosts only. No crawling, exploit testing, malware detection or continuous monitoring.",
       },
     }, { headers: noStore });
   } catch (error) {
