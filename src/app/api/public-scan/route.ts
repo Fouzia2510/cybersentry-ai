@@ -10,6 +10,10 @@ export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store, max-age=0" };
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: noStore });
+  }
+
   // Anonymous demo: three passive HTTPS checks per source IP per 24 hours.
   // Upstash is configured for shared enforcement; fail closed if unavailable.
   const throttle = await rateLimit(request, "public-demo-scan", 3, 24 * 60 * 60 * 1000);
@@ -22,8 +26,8 @@ export async function POST(request: Request) {
       { status: 429, headers: { ...noStore, "Retry-After": String(throttle.resetSeconds) } },
     );
   }
-  if (!isSameOriginRequest(request)) {
-    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: noStore });
+  if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+    return NextResponse.json({ error: "Content-Type must be application/json." }, { status: 415, headers: noStore });
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");
@@ -33,9 +37,24 @@ export async function POST(request: Request) {
 
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 2048) return NextResponse.json({ error: "Request is too large." }, { status: 413, headers: noStore });
-    body = JSON.parse(raw);
+    const reader = request.body?.getReader();
+    if (!reader) return NextResponse.json({ error: "Request body is required." }, { status: 400, headers: noStore });
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 2048) {
+        await reader.cancel();
+        return NextResponse.json({ error: "Request is too large." }, { status: 413, headers: noStore });
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400, headers: noStore });
   }
