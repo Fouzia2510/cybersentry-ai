@@ -8,7 +8,6 @@ This checklist tracks engineering readiness. A checked item means the implementa
 - [x] DNS TXT ownership challenge and verification flow.
 - [x] Passive HTTPS homepage assessment for verified customer domains.
 - [x] Scan history and report records are scoped to the authenticated user.
-- [x] Platform self-scan is restricted to CyberSentryAI Netlify hostnames and is optional diagnostics, not the main customer workflow.
 - [x] Scanner pins the connection to a resolved public IPv4 address and does not follow redirects.
 - [x] Scanner rejects redirects and non-success responses rather than creating misleading completed reports.
 - [x] HTTP 206 Partial Content is rejected; the scanner no longer requests a one-byte range that caused partial-content results.
@@ -61,7 +60,7 @@ This checklist tracks engineering readiness. A checked item means the implementa
 - Threat Intelligence is currently derived from saved assessment findings; no external live threat feed is connected.
 - Saved-report comparisons are not continuous monitoring.
 - Rule-based analysis is not the same as hosted generative AI.
-- Platform self-scan is an optional internal diagnostics feature. The public anonymous demo is separate and does not persist customer data; saved customer reports still require customer-owned, DNS-verified domains.
+- No platform self-scan feature is exposed in the customer workspace. The anonymous public demo is a separate limited service and does not persist customer data; saved customer reports still require customer-owned, DNS-verified domains.
 - A score describes only controls checked by this assessment and is not a security guarantee.
 
 ## Owner actions before production
