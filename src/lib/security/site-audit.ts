@@ -95,8 +95,11 @@ export function isPublicIpv6(address: string) {
   // Only globally-routable unicast (2000::/3) is eligible. Explicitly
   // exclude documentation, Teredo, 6to4 and ORCHID ranges within that block.
   if (first < 0x2000 || first > 0x3fff) return false;
-  if (first === 0x2001 && (second === 0x0db8 || second === 0x0000 || second === 0x0010 || second === 0x0020)) return false;
+  // 2001::/23 is reserved for IETF protocol assignments; 2001:db8::/32
+  // and 3fff::/20 are documentation ranges. 2002::/16 is 6to4 transition.
+  if (first === 0x2001 && (second <= 0x01ff || second === 0x0db8)) return false;
   if (first === 0x2002) return false;
+  if (first === 0x3fff && second <= 0x000f) return false;
   return true;
 }
 
